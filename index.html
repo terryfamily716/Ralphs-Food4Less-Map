@@ -39,7 +39,7 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <p>Southern California store map prototype</p>
 </div>
 <div class="driver-name" id="driverName">Driver: Larry Terry</div>
-<div class="version">12.16.26 V0.03</div>
+<div class="version">12.16.26 V0.04</div>
 <div class="legend">
 <div class="legend-item"><div class="dot" style="background:#3b82f6"></div> Ralphs (numbered)</div>
 <div class="legend-item"><div class="dot" style="background:#1e3a5f"></div> Ralphs (no number yet)</div>
@@ -56,11 +56,9 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <div id="map"></div>
 <script>
 const RALPHS_URL="https://services7.arcgis.com/2yAm9dFr5Sk8XULx/ArcGIS/rest/services/Ralphs_Grocery_LA_and_SD/FeatureServer/7/query?where=1%3D1&outFields=CONAME,ADDR,CITY,STATE_NAME&f=geojson&resultRecordCount=1000";
-const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",projectId:"YOUR_PROJECT",storageBucket:"YOUR_PROJECT.appspot.com",messagingSenderId:"YOUR_SENDER_ID",appId:"YOUR_APP_ID");
-let db=null;
+const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",projectId:"YOUR_PROJECT",storageBucket:"YOUR_PROJECT.appspot.com",messagingSenderId:"YOUR_SENDER_ID",appId:"YOUR_APP_ID"};let db=null;
 try{firebase.initializeApp(firebaseConfig);db=firebase.database();}catch(e){console.log("Firebase placeholder - prototype mode");}
-const storeData={};
-const food4less=[{name:"Airport Plaza Food 4 Less",addr:"16530 Sherman Way",city:"Van Nuys",zip:"91406",lat:34.2006442,lng:-118.4940637},{name:"W Covina Food 4 Less",addr:"615 N Azusa Ave",city:"West Covina",zip:"91791",lat:34.0815896,lng:-117.9093464},{name:"Pomona Food 4 Less",addr:"2090 S Garey Ave",city:"Pomona",zip:"91766",lat:34.0344463,lng:-117.7477004},{name:"Lakewood Rosecrans Food 4 Less",addr:"13525 Lakewood Blvd",city:"Downey",zip:"90242",lat:33.905217,lng:-118.1444391},{name:"Sylmar Food 4 Less",addr:"12689 Glenoaks Blvd",city:"Los Angeles",zip:"91342",lat:34.2997424,lng:-118.4419673},{name:"El Sereno Food 4 Less",addr:"4910 Huntington Dr S",city:"Los Angeles",zip:"90032",lat:34.0866796,lng:-118.1759688},{name:"West Escondido Food 4 Less",addr:"644 N Broadway",city:"Escondido",zip:"92025",lat:33.1287191,lng:-117.0829984},{name:"Market Creek Plaza Food 4 Less",addr:"312 Euclid Ave",city:"San Diego",zip:"92114",lat:32.7081712,lng:-117.0859451},{name:"Santa Fe Springs Towne Center Food 4 Less",addr:"7810 Norwalk Blvd",city:"Whittier",zip:"90606",lat:33.9744216,lng:-118.0741205},{name:"Beaumont Food 4 Less",addr:"1691 E Sixth St",city:"Beaumont",zip:"92223",lat:33.9278905,lng:-116.9482893}];
+const storeData={};const food4less=[{name:"Airport Plaza Food 4 Less",addr:"16530 Sherman Way",city:"Van Nuys",zip:"91406",lat:34.2006442,lng:-118.4940637},{name:"W Covina Food 4 Less",addr:"615 N Azusa Ave",city:"West Covina",zip:"91791",lat:34.0815896,lng:-117.9093464},{name:"Pomona Food 4 Less",addr:"2090 S Garey Ave",city:"Pomona",zip:"91766",lat:34.0344463,lng:-117.7477004},{name:"Lakewood Rosecrans Food 4 Less",addr:"13525 Lakewood Blvd",city:"Downey",zip:"90242",lat:33.905217,lng:-118.1444391},{name:"Sylmar Food 4 Less",addr:"12689 Glenoaks Blvd",city:"Los Angeles",zip:"91342",lat:34.2997424,lng:-118.4419673},{name:"El Sereno Food 4 Less",addr:"4910 Huntington Dr S",city:"Los Angeles",zip:"90032",lat:34.0866796,lng:-118.1759688},{name:"West Escondido Food 4 Less",addr:"644 N Broadway",city:"Escondido",zip:"92025",lat:33.1287191,lng:-117.0829984},{name:"Market Creek Plaza Food 4 Less",addr:"312 Euclid Ave",city:"San Diego",zip:"92114",lat:32.7081712,lng:-117.0859451},{name:"Santa Fe Springs Towne Center Food 4 Less",addr:"7810 Norwalk Blvd",city:"Whittier",zip:"90606",lat:33.9744216,lng:-118.0741205},{name:"Beaumont Food 4 Less",addr:"1691 E Sixth St",city:"Beaumont",zip:"92223",lat:33.9278905,lng:-116.9482893}];
 const map=L.map("map",{zoomControl:true}).setView([33.87,-117.92],9);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"&copy; OpenStreetMap contributors",maxZoom:18}).addTo(map);
 const ralphsLayer=L.layerGroup().addTo(map);
@@ -89,7 +87,7 @@ function renderRalphs(){
    }else{
     marker=L.circleMarker([lat,lng],{radius:6,fillColor:"#1e3a5f",color:"#fff",weight:1,fillOpacity:.85});
    }
-   const popup=`<b>${p.CONAME}</b><br>${p.ADDR}<br>${p.CITY}, ${p.STATE_NAME}<br>${sd.storeNum?"Store #"+sd.storeNum:"No store number yet"}<br>${sd.notes?"<i>"+sd.notes+"</i>":""}<br><button onclick=\"openEdit("+JSON.stringify(oid).replace(/"/g,"'")+","+lat+","+lng+")\">Edit Store #</button>";
+   const popup=`<b>${p.CONAME}</b><br>${p.ADDR}<br>${p.CITY}, ${p.STATE_NAME}<br>${sd.storeNum?"Store #"+sd.storeNum:"No store number yet"}<br>${sd.notes?"<i>"+sd.notes+"</i>":""}<br><button onclick="openEdit("+JSON.stringify(oid).replace(/"/g,"'")+","+lat+","+lng+")">Edit Store #</button>`;
    marker.bindPopup(popup).addTo(ralphsLayer);
    ralphsCount++;
   });
