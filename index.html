@@ -15,11 +15,12 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .header{position:absolute;top:10px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border:2px solid #3b82f6;border-radius:8px;padding:10px 16px;max-width:320px}
 .header h1{font-size:18px;color:#60a5fa;margin-bottom:4px}
 .header p{font-size:12px;color:#9ca3af}
+.driver-name{position:absolute;top:10px;right:10px;z-index:1000;color:#FFD700;font-size:13px;background:rgba(15,20,25,.9);padding:6px 12px;border-radius:6px;border:1px solid #FFD700}
 .legend{position:absolute;bottom:30px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:10px 14px}
 .legend-item{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
 .dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
 .stats{position:absolute;bottom:30px;right:10px;z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:10px 14px;font-size:13px}
-.version{position:absolute;top:10px;right:10px;z-index:1000;color:#FFD700;font-size:11px;background:rgba(15,20,25,.8);padding:4px 8px;border-radius:4px}
+.version{position:absolute;top:42px;right:10px;z-index:1000;color:#FFD700;font-size:11px;background:rgba(15,20,25,.8);padding:4px 8px;border-radius:4px}
 .edit-panel{position:absolute;top:60px;left:10px;z-index:1000;background:rgba(15,20,25,.95);border:2px solid #fbbf24;border-radius:8px;padding:12px 16px;max-width:300px;display:none}
 .edit-panel h3{font-size:14px;color:#fbbf24;margin-bottom:8px}
 .edit-panel input,.edit-panel textarea{width:100%;background:#1a1f2e;border:1px solid #3b82f6;color:#e0e0e0;border-radius:4px;padding:6px 8px;font-size:13px;margin-bottom:8px}
@@ -37,10 +38,11 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <h1>Ralphs & Food 4 Less</h1>
 <p>Southern California store map prototype</p>
 </div>
-<div class="version">12.16.26 V0.02</div>
+<div class="driver-name" id="driverName">Driver: Larry Terry</div>
+<div class="version">12.16.26 V0.03</div>
 <div class="legend">
 <div class="legend-item"><div class="dot" style="background:#3b82f6"></div> Ralphs (numbered)</div>
-<div class="legend-item"><div class="dot" style="background:#1e3a5f"></div> Ralphs (unnumbered)</div>
+<div class="legend-item"><div class="dot" style="background:#1e3a5f"></div> Ralphs (no number yet)</div>
 <div class="legend-item"><div class="dot" style="background:#ef4444"></div> Food 4 Less</div>
 </div>
 <div class="stats" id="stats">Loading...</div>
@@ -54,18 +56,18 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <div id="map"></div>
 <script>
 const RALPHS_URL="https://services7.arcgis.com/2yAm9dFr5Sk8XULx/ArcGIS/rest/services/Ralphs_Grocery_LA_and_SD/FeatureServer/7/query?where=1%3D1&outFields=CONAME,ADDR,CITY,STATE_NAME&f=geojson&resultRecordCount=1000";
-const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",projectId:"YOUR_PROJECT",storageBucket:"YOUR_PROJECT.appspot.com",messagingSenderId:"YOUR_SENDER_ID",appId:"YOUR_APP_ID"};
-firebase.initializeApp(firebaseConfig);
-const db=firebase.database();
-const storeData={}; // objectId -> {storeNum, notes}
+const firebaseConfig={apiKey:"YOUR_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",projectId:"YOUR_PROJECT",storageBucket:"YOUR_PROJECT.appspot.com",messagingSenderId:"YOUR_SENDER_ID",appId:"YOUR_APP_ID");
+let db=null;
+try{firebase.initializeApp(firebaseConfig);db=firebase.database();}catch(e){console.log("Firebase placeholder - prototype mode");}
+const storeData={};
 const food4less=[{name:"Airport Plaza Food 4 Less",addr:"16530 Sherman Way",city:"Van Nuys",zip:"91406",lat:34.2006442,lng:-118.4940637},{name:"W Covina Food 4 Less",addr:"615 N Azusa Ave",city:"West Covina",zip:"91791",lat:34.0815896,lng:-117.9093464},{name:"Pomona Food 4 Less",addr:"2090 S Garey Ave",city:"Pomona",zip:"91766",lat:34.0344463,lng:-117.7477004},{name:"Lakewood Rosecrans Food 4 Less",addr:"13525 Lakewood Blvd",city:"Downey",zip:"90242",lat:33.905217,lng:-118.1444391},{name:"Sylmar Food 4 Less",addr:"12689 Glenoaks Blvd",city:"Los Angeles",zip:"91342",lat:34.2997424,lng:-118.4419673},{name:"El Sereno Food 4 Less",addr:"4910 Huntington Dr S",city:"Los Angeles",zip:"90032",lat:34.0866796,lng:-118.1759688},{name:"West Escondido Food 4 Less",addr:"644 N Broadway",city:"Escondido",zip:"92025",lat:33.1287191,lng:-117.0829984},{name:"Market Creek Plaza Food 4 Less",addr:"312 Euclid Ave",city:"San Diego",zip:"92114",lat:32.7081712,lng:-117.0859451},{name:"Santa Fe Springs Towne Center Food 4 Less",addr:"7810 Norwalk Blvd",city:"Whittier",zip:"90606",lat:33.9744216,lng:-118.0741205},{name:"Beaumont Food 4 Less",addr:"1691 E Sixth St",city:"Beaumont",zip:"92223",lat:33.9278905,lng:-116.9482893}];
 const map=L.map("map",{zoomControl:true}).setView([33.87,-117.92],9);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"&copy; OpenStreetMap contributors",maxZoom:18}).addTo(map);
 const ralphsLayer=L.layerGroup().addTo(map);
 const f4lLayer=L.layerGroup().addTo(map);
 let ralphsCount=0,currentEdit=null;
-const badgeIcon=L.divIcon({className:"badge-icon",iconSize:[28,28],iconAnchor:[14,14]});
 function loadStoreData(){
+ if(!db){renderRalphs();return;}
  db.ref("store-locations/ralphs").once("value",snap=>{
   snap.forEach(c=>{storeData[c.key]=c.val();});
   renderRalphs();
@@ -87,7 +89,7 @@ function renderRalphs(){
    }else{
     marker=L.circleMarker([lat,lng],{radius:6,fillColor:"#1e3a5f",color:"#fff",weight:1,fillOpacity:.85});
    }
-   const popup=`<b>${p.CONAME}</b><br>${p.ADDR}<br>${p.CITY}, ${p.STATE_NAME}<br>${sd.storeNum?"Store #"+sd.storeNum:"No store number"}<br>${sd.notes?"<i>"+sd.notes+"</i>":""}<br><button onclick=\"openEdit("+JSON.stringify(oid).replace(/"/g,"'")+","+lat+","+lng+")\">Edit Store #</button>";
+   const popup=`<b>${p.CONAME}</b><br>${p.ADDR}<br>${p.CITY}, ${p.STATE_NAME}<br>${sd.storeNum?"Store #"+sd.storeNum:"No store number yet"}<br>${sd.notes?"<i>"+sd.notes+"</i>":""}<br><button onclick=\"openEdit("+JSON.stringify(oid).replace(/"/g,"'")+","+lat+","+lng+")\">Edit Store #</button>";
    marker.bindPopup(popup).addTo(ralphsLayer);
    ralphsCount++;
   });
@@ -99,7 +101,7 @@ food4less.forEach(s=>{
  L.circleMarker([s.lat,s.lng],{radius:6,fillColor:"#ef4444",color:"#fff",weight:1,fillOpacity:.85}).bindPopup(popup).addTo(f4lLayer);
 });
 function openEdit(oid,lat,lng){
- currentEdit={oid:oid,lat:lat,lng:lng};
+ currentEdit={oid:oid,lat:lat,lng:lng);
  const sd=storeData[oid]||{};
  document.getElementById("editTitle").textContent="Edit Store "+(sd.storeNum?"#"+sd.storeNum:"");
  document.getElementById("storeNum").value=sd.storeNum||"";
@@ -111,8 +113,7 @@ function saveStore(){
  if(!currentEdit)return;
  const num=document.getElementById("storeNum").value.trim();
  const notes=document.getElementById("storeNotes").value.trim();
- const ref=db.ref("store-locations/ralphs/"+currentEdit.oid);
- ref.set({storeNum:num,notes:notes,lat:currentEdit.lat,lng:currentEdit.lng});
+ if(db){db.ref("store-locations/ralphs/"+currentEdit.oid).set({storeNum:num,notes:notes,lat:currentEdit.lat,lng:currentEdit.lng});}
  storeData[currentEdit.oid]=storeData[currentEdit.oid]||{};
  storeData[currentEdit.oid].storeNum=num;
  storeData[currentEdit.oid].notes=notes;
