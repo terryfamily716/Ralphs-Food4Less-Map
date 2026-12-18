@@ -16,7 +16,8 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .header{position:absolute;top:10px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border:2px solid #3b82f6;border-radius:8px;padding:10px 16px;max-width:320px}
 .header h1{font-size:18px;color:#60a5fa;margin-bottom:4px}
 .header p{font-size:12px;color:#9ca3af}
-.driver-name{position:absolute;top:10px;right:10px;z-index:1000;color:#FFD700;font-size:13px;background:rgba(15,20,25,.9);padding:6px 12px;border-radius:6px;border:1px solid #FFD700}
+.driver-marker{background:transparent;border:none;overflow:visible}
+.driver-name-float{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);background:rgba(15,20,25,.92);color:#FFD700;border:1px solid #FFD700;border-radius:4px;padding:2px 6px;font-size:14px;font-weight:bold;line-height:1.2;white-space:nowrap;pointer-events:none;z-index:2}
 .legend{position:absolute;bottom:30px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:10px 14px}
 .legend-item{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
 .dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
@@ -36,13 +37,15 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .leaflet-popup-content{font-size:13px}
 .leaflet-popup-tip{background:#1a1f2e}
 .dock-btn{display:inline-block;background:#3b82f6;color:#fff;border-radius:4px;padding:4px 10px;font-size:13px;text-decoration:none;margin-left:6px}
+.popup-actions{margin-top:4px}
+.popup-notes{display:block;width:100%;min-width:190px;height:58px;margin-top:8px;box-sizing:border-box;background:#1a1f2e;border:1px solid #3b82f6;color:#e0e0e0;border-radius:4px;padding:6px 8px;font-size:13px;resize:vertical}
 .leaflet-popup-content .dock-btn{color:#fff}
 .admin-toggle{position:absolute;top:66px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
 .admin-toggle.on{background:#003594;color:#facc15;border-color:#facc15;font-weight:bold}
 .admin-status{position:absolute;top:96px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#9ca3af;border-radius:6px;padding:4px 8px;font-size:11px;max-width:220px;text-align:right;display:none}
 .admin-driver-marker{background:transparent;border:none}
 .admin-driver-marker .admin-dot{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35);margin:0 auto}
-.admin-driver-marker .admin-label{margin-top:6px;background:rgba(15,20,25,.9);color:#facc15;border:1px solid #003594;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:bold;white-space:nowrap;text-align:center;width:max-content;transform:translateX(-50%);margin-left:10px}
+.admin-driver-marker .admin-label{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);background:rgba(15,20,25,.92);color:#FFD700;border:1px solid #FFD700;border-radius:4px;padding:2px 6px;font-size:14px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center;width:max-content;pointer-events:none}
 @keyframes store-alert-pulse{0%,100%{box-shadow:0 0 0 0 rgba(250,204,21,.75),0 0 4px rgba(0,0,0,.5)}50%{box-shadow:0 0 0 8px rgba(250,204,21,0),0 0 10px rgba(250,204,21,.85)}}
 @keyframes store-alert-glow{0%,100%{filter:drop-shadow(0 0 1px rgba(250,204,21,.4));stroke:#fff}50%{filter:drop-shadow(0 0 6px rgba(250,204,21,.95));stroke:#facc15}}
 .store-dot-icon{background:transparent;border:none}
@@ -59,13 +62,12 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .share-prompt button{border:none;border-radius:6px;padding:8px 12px;font-size:14px;cursor:pointer;margin-right:8px}
 .share-prompt .share-yes{background:#3b82f6;color:#fff}
 .share-prompt .share-no{background:#6b7280;color:#fff}
-.share-stop{position:absolute;bottom:118px;left:10px;z-index:1000;background:rgba(15,20,25,.92);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;display:none}
 .recenter-btn{position:absolute;top:50%;right:10px;transform:translateY(-50%);z-index:1000;width:44px;height:44px;border-radius:50%;background:rgba(15,20,25,.94);border:2px solid #facc15;color:#facc15;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .recenter-btn svg{width:24px;height:24px;display:block}
 .terminal-icon{background:transparent;border:none}
 .terminal-marker{width:46px;display:flex;flex-direction:column;align-items:center}
 .terminal-marker svg{width:40px;height:36px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
-.terminal-label{margin-top:2px;background:rgba(15,20,25,.94);color:#facc15;border:1px solid #facc15;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center}
+.terminal-label{margin-top:2px;background:rgba(15,20,25,.94);color:#facc15;border:1px solid #facc15;border-radius:4px;padding:3px 8px;font-size:18px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center}
 .legend-terminal{width:16px;height:14px;background:#facc15;border:2px solid #003594;clip-path:polygon(0 35%,12% 35%,12% 0,28% 0,28% 35%,42% 35%,42% 0,58% 0,58% 35%,72% 35%,72% 0,88% 0,88% 35%,100% 35%,100% 100%,0 100%)}
 </style>
 </head>
@@ -74,7 +76,6 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <h1>Ralphs & Food 4 Less</h1>
 <p>Southern California store map prototype</p>
 </div>
-<div class="driver-name" id="driverName">Driver: Larry Terry</div>
 <div class="version">12.18.26 V0.07</div>
 <button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
 <div class="admin-status" id="adminStatus"></div>
@@ -100,7 +101,6 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <button class="share-yes" type="button" onclick="acceptLocationShare()">Share my location</button>
 <button class="share-no" type="button" onclick="declineLocationShare()">Not now</button>
 </div>
-<button class="share-stop" id="shareStop" type="button" onclick="stopLocationShare()">Stop sharing location</button>
 <button class="recenter-btn" id="recenterBtn" type="button" onclick="recenterOnMe()" title="Recenter on my location" aria-label="Recenter on my location"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 <div id="map"></div>
 <script>
@@ -152,6 +152,7 @@ function loadStoreData(){
 function hasAlertNote(notes){
  return /\b(construction|closed|entry|caution)\b/i.test(notes||"");
 }
+const storeMarkers={};
 function renderRalphs(){
  ralphsLayer.clearLayers();
  ralphsCount=0;
@@ -168,8 +169,9 @@ function renderRalphs(){
    }else{
     marker=L.marker([lat,lng],{icon:L.divIcon({className:"store-dot-icon",html:'<div class="store-dot ralphs-dot'+(hasAlertNote(sd.notes)?" alert-pulse":"")+'"></div>',iconSize:[18,18],iconAnchor:[9,9]})});
    }
-   const popup=`<b>${esc(p.CONAME)}</b><br>${esc(p.ADDR)}<br>${esc(p.CITY)}, ${esc(p.STATE_NAME)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br>${sd.notes?"<i>"+esc(sd.notes)+"</i>":""}<br><button onclick="openEdit('ralphs',${JSON.stringify(String(oid)).replace(/"/g,"&quot;")},${lat},${lng})">Edit Store #</button>${dockLink(sd.storeNum)}`;
+   const popup=`<b>${esc(p.CONAME)}</b><br>${esc(p.ADDR)}<br>${esc(p.CITY)}, ${esc(p.STATE_NAME)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('ralphs',${JSON.stringify(String(oid)).replace(/"/g,"&quot;")},${lat},${lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('ralphs',${JSON.stringify(String(oid)).replace(/"/g,"&quot;")},this)">${esc(sd.notes||"")}</textarea>`;
    marker.bindPopup(popup).addTo(ralphsLayer);
+   storeMarkers["ralphs:"+String(oid)]=marker;
    ralphsCount++;
   });
   updateStats();
@@ -186,8 +188,9 @@ function renderFood4Less(){
   }else{
    marker=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"store-dot-icon",html:'<div class="store-dot f4l-dot'+(hasAlertNote(sd.notes)?" alert-pulse":"")+'"></div>',iconSize:[18,18],iconAnchor:[9,9]})});
   }
-  const popup=`<b>${esc(s.name)}</b><br>${esc(s.addr)}<br>${esc(s.city)}, CA ${esc(s.zip)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br>${sd.notes?"<i>"+esc(sd.notes)+"</i>":""}<br><button onclick="openEdit('food4less',${JSON.stringify(s.id).replace(/"/g,"&quot;")},${s.lat},${s.lng})">Edit Store #</button>${dockLink(sd.storeNum)}`;
+  const popup=`<b>${esc(s.name)}</b><br>${esc(s.addr)}<br>${esc(s.city)}, CA ${esc(s.zip)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('food4less',${JSON.stringify(s.id).replace(/"/g,"&quot;")},${s.lat},${s.lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('food4less',${JSON.stringify(s.id).replace(/"/g,"&quot;")},this)">${esc(sd.notes||"")}</textarea>`;
   marker.bindPopup(popup).addTo(f4lLayer);
+  storeMarkers["food4less:"+String(s.id)]=marker;
  });
  updateStats();
 }
@@ -199,6 +202,24 @@ function dockLink(storeNum){
  const url=DOCK_PHOTOS[key];
  if(!url)return "";
  return ' <a class="dock-btn" href="'+url+'" target="_blank" rel="noopener">View Dock</a>';
+}
+function applyAlertClass(chain,key,notes){
+ const marker=storeMarkers[chain+":"+String(key)];
+ if(!marker)return;
+ const el=marker.getElement();
+ if(!el)return;
+ const target=el.classList.contains("badge-icon")?el:el.querySelector(".store-dot");
+ if(target)target.classList.toggle("alert-pulse", hasAlertNote(notes));
+}
+function savePopupNotes(chain,oid,el){
+ const key=String(oid);
+ const sd=storeData[key]||{};
+ sd.notes=String(el.value||"").trim();
+ sd.chain=chain;
+ storeData[key]=sd;
+ saveLocal();
+ if(firebaseReady()){db.ref("store-locations/"+chain+"/"+key).set(sd).catch(err=>console.log("Firebase save failed, kept on this device",err));}
+ applyAlertClass(chain,key,sd.notes);
 }
 function openEdit(chain,oid,lat,lng){
  currentEdit={chain:chain,oid:String(oid),lat:lat,lng:lng};
@@ -223,7 +244,7 @@ function saveStore(){
 }
 function updateStats(){document.getElementById("stats").innerHTML=`Ralphs: ${ralphsCount} (live)<br>Food 4 Less: ${food4less.length}<br>Numbered: ${Object.keys(storeData).filter(k=>storeData[k].storeNum).length}`;}
 loadStoreData();
-let driverMarker=null,driverAccuracy=null,driverWatch=null,centeredOnDriver=false,followDriver=true,lastHeading=null,headingFrom=null;
+let driverMarker=null,driverAccuracy=null,driverWatch=null,centeredOnDriver=false,followDriver=true,lastHeading=null;
 const pageParams=new URLSearchParams(location.search);
 const DRIVER_ID_KEY="ralphs-food4less-driver-id";
 const DRIVER_NAME_KEY="ralphs-food4less-driver-name";
@@ -246,7 +267,6 @@ function getDriverName(){
  return saved||"Larry Terry";
 }
 const driverName=getDriverName();
-document.getElementById("driverName").textContent="Driver: "+driverName;
 let adminMode=false;
 if(pageParams.has("admin")){adminMode=pageParams.get("admin")!=="0";}
 else{try{adminMode=localStorage.getItem(ADMIN_KEY)==="1";}catch(e){}}
@@ -286,23 +306,68 @@ function bearingDegrees(a,b){
  const x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLng);
  return (toDeg(Math.atan2(y,x))+360)%360;
 }
+let headingTrack=[],recentCourse=[],headingReliable=false,headingSource="none";
+function normalizeHeading(h){return ((h%360)+360)%360;}
+function angleDiff(a,b){
+ const d=Math.abs(normalizeHeading(a)-normalizeHeading(b))%360;
+ return d>180?360-d:d;
+}
+function circularMean(list){
+ let x=0,y=0;
+ list.forEach(h=>{const r=normalizeHeading(h)*Math.PI/180;x+=Math.cos(r);y+=Math.sin(r);});
+ return normalizeHeading(Math.atan2(y,x)*180/Math.PI);
+}
+function reportedTravelHeading(pos){
+ const h=pos&&pos.coords?pos.coords.heading:null;
+ if(typeof h!=="number"||!isFinite(h)||h<0)return null;
+ const speed=pos.coords.speed;
+ if(typeof speed==="number"&&isFinite(speed)&&speed<0.8)return null;
+ return normalizeHeading(h);
+}
 function updateHeading(pos,lat,lng){
- const reported=pos.coords.heading;
- if(typeof reported==="number"&&isFinite(reported)&&reported>=0){
+ const here={lat:lat,lng:lng,t:Date.now()};
+ const reported=reportedTravelHeading(pos);
+ if(reported!=null){
   lastHeading=reported;
-  headingFrom={lat:lat,lng:lng};
+  headingReliable=true;
+  headingSource="geolocation";
+  headingTrack=[here];
+  recentCourse=[];
   return;
  }
- const here={lat:lat,lng:lng};
- if(!headingFrom){headingFrom=here;return;}
- if(distanceMeters(headingFrom,here)>=8){
-  lastHeading=bearingDegrees(headingFrom,here);
-  headingFrom=here;
+ headingSource="movement";
+ headingTrack.push(here);
+ const cutoff=here.t-20000;
+ headingTrack=headingTrack.filter((p,i,arr)=>p.t>=cutoff||i===arr.length-1);
+ if(headingTrack.length>16)headingTrack=headingTrack.slice(-16);
+ const minTravel=Math.max(30, (pos.coords&&pos.coords.accuracy)||0);
+ let start=null;
+ for(let i=0;i<headingTrack.length-1;i++){
+  if(distanceMeters(headingTrack[i],here)>=minTravel){start=headingTrack[i];break;}
  }
+ if(!start)return;
+ const course=bearingDegrees(start,here);
+ recentCourse.push(course);
+ if(recentCourse.length>4)recentCourse.shift();
+ if(recentCourse.length<2)return;
+ const prev=recentCourse[recentCourse.length-2];
+ if(angleDiff(prev,course)>25)return;
+ lastHeading=circularMean(recentCourse.slice(-2));
+ headingReliable=true;
 }
 function applyHeadingUp(){
- if(!followDriver||lastHeading==null||typeof map.setBearing!=="function")return;
- map.setBearing(-lastHeading);
+ if(!followDriver||typeof map.setBearing!=="function")return;
+ if(headingReliable&&lastHeading!=null)map.setBearing(-lastHeading);
+ else map.setBearing(0);
+}
+function firstName(name){
+ const t=String(name||"").trim();
+ return t?t.split(/\s+/)[0]:"";
+}
+function driverDotIcon(){
+ const label=locationOptedIn()?firstName(driverName):"";
+ const html=(label?'<div class="driver-name-float">'+esc(label)+"</div>":"")+'<div class="driver-icon"></div>';
+ return L.divIcon({className:"driver-marker",html:html,iconSize:[20,20],iconAnchor:[10,10]});
 }
 function showDriver(pos){
  const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=pos.coords.accuracy||0;
@@ -311,7 +376,7 @@ function showDriver(pos){
  const ll=[lat,lng];
  if(!adminMode){
   if(!driverMarker){
-   const icon=L.divIcon({className:"driver-icon",iconSize:[20,20],iconAnchor:[10,10]});
+   const icon=driverDotIcon();
    driverMarker=L.marker(ll,{icon:icon,zIndexOffset:1000}).addTo(map);
    driverAccuracy=L.circle(ll,{radius:acc,color:"#facc15",weight:1,fillColor:"#facc15",fillOpacity:.12}).addTo(map);
   }else{
@@ -342,7 +407,8 @@ function startDriverLocation(){
  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 function adminIcon(name){
- return L.divIcon({className:"admin-driver-marker",html:'<div class="admin-dot"></div><div class="admin-label">'+esc(name)+"</div>",iconSize:[20,20],iconAnchor:[10,10]});
+ const label=firstName(name);
+ return L.divIcon({className:"admin-driver-marker",html:'<div class="admin-dot"></div>'+(label?'<div class="admin-label">'+esc(label)+"</div>":""),iconSize:[20,20],iconAnchor:[10,10]});
 }
 function ago(ts){if(!ts)return"";const s=Math.max(0,Math.round((Date.now()-ts)/1000));return s<60?s+" s ago":Math.round(s/60)+" min ago";}
 function upsertAdminMarker(id,d){
