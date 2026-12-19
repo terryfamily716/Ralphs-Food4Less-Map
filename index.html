@@ -83,7 +83,7 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <h1>Ralphs & Food 4 Less</h1>
 <p>Southern California store map prototype</p>
 </div>
-<div class="version">12.19.26 V0.08</div>
+<div class="version">12.19.26 V0.09</div>
 <div class="sync-status" id="syncStatus">Sync: connecting...</div>
 <button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
 <div class="admin-status" id="adminStatus"></div>
@@ -149,27 +149,84 @@ function saveLocal(){
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function loadStoreData(){
  loadLocal();
+ const localAtLoad=JSON.parse(JSON.stringify(storeData));
  renderRalphs();
  renderFood4Less();
  if(!firebaseReady()){setSyncStatus("err","Sync: offline - local only");return;}
  setSyncStatus("","Sync: live");
- db.ref("store-locations/ralphs").on("value", snap => {
-  snap.forEach(c => { storeData[c.key] = c.val(); });
-  saveLocal();
-  renderRalphs();
-  updateStats();
- }, err => {
-  console.log("Ralphs store sync failed",err);
-  setSyncStatus("err","Sync: Ralphs feed error");
+ // Each chain: read what is already in Firebase, merge this device's local saves into it
+ // (union, never delete, never replace existing remote values with empty local ones), then keep listening.
+ ["ralphs","food4less"].forEach(chain=>{
+  const ref=db.ref("store-locations/"+chain);
+  ref.once("value").then(snap=>{
+   applyRemoteStores(chain,snap);
+   return uploadLocalStores(chain,localAtLoad,snap.val()||{});
+  }).catch(err=>{
+   console.log(chain+" store merge failed",err);
+   setSyncStatus("err","Sync: "+(chain==="ralphs"?"Ralphs":"Food 4 Less")+" upload error");
+  }).then(()=>{
+   ref.on("value", snap => {
+    applyRemoteStores(chain,snap);
+   }, err => {
+    console.log(chain+" store sync failed",err);
+    setSyncStatus("err","Sync: "+(chain==="ralphs"?"Ralphs":"Food 4 Less")+" feed error");
+   });
+  });
  });
- db.ref("store-locations/food4less").on("value", snap => {
-  snap.forEach(c => { storeData[c.key] = c.val(); });
-  saveLocal();
-  renderFood4Less();
-  updateStats();
- }, err => {
-  console.log("Food4Less store sync failed",err);
-  setSyncStatus("err","Sync: Food 4 Less feed error");
+}
+function chainOfKey(key,sd){
+ if(sd&&(sd.chain==="ralphs"||sd.chain==="food4less"))return sd.chain;
+ return String(key).indexOf("f4l-")===0?"food4less":"ralphs";
+}
+function hasText(v){return v!=null&&String(v).trim()!=="";}
+function hasStoreContent(sd){return !!sd&&typeof sd==="object"&&(hasText(sd.storeNum)||hasText(sd.notes));}
+// Remote wins where it has a value; local only fills fields the remote record leaves empty.
+function mergeStoreRecord(remote,local){
+ if(!remote||typeof remote!=="object")return local;
+ if(!local||typeof local!=="object")return remote;
+ const out=Object.assign({},local,remote);
+ ["storeNum","notes","lat","lng","chain"].forEach(f=>{if(!hasText(remote[f])&&hasText(local[f]))out[f]=local[f];});
+ return out;
+}
+function applyRemoteStores(chain,snap){
+ // Copy remote records in, merged with what this device already has. Keys missing remotely are kept locally.
+ snap.forEach(c=>{
+  const remote=c.val();
+  storeData[c.key]=mergeStoreRecord(remote,storeData[c.key]);
+ });
+ saveLocal();
+ if(chain==="ralphs")renderRalphs();else renderFood4Less();
+ updateStats();
+}
+function uploadLocalStores(chain,localSet,remoteSet){
+ const jobs=[];
+ Object.keys(localSet).forEach(key=>{
+  const local=localSet[key];
+  if(!hasStoreContent(local))return;
+  if(chainOfKey(key,local)!==chain)return;
+  const remote=remoteSet[key];
+  if(remote&&typeof remote==="object"){
+   const merged=mergeStoreRecord(remote,local);
+   if(JSON.stringify(merged)===JSON.stringify(remote))return; // remote already has everything
+  }
+  // Transaction re-reads the live value, so another device's upload is merged, not overwritten.
+  jobs.push(db.ref("store-locations/"+chain+"/"+key).transaction(current=>{
+   if(current===null)return local;
+   return mergeStoreRecord(current,local);
+  }).then(res=>{
+   const v=res&&res.snapshot?res.snapshot.val():null;
+   if(v){storeData[key]=mergeStoreRecord(v,storeData[key]);}
+  }));
+ });
+ return Promise.all(jobs).then(()=>{saveLocal();if(chain==="ralphs")renderRalphs();else renderFood4Less();updateStats();});
+}
+// Write one store to Firebase right away; if the write fails it stays local and is retried.
+function pushStoreToFirebase(chain,key){
+ if(!firebaseReady())return;
+ const sd=storeData[key];
+ db.ref("store-locations/"+chain+"/"+key).set(sd).catch(err=>{
+  console.log("Firebase save failed, kept on this device",err);
+  setSyncStatus("err","Sync: save kept on this device");
  });
 }
 map.whenReady(function(){
@@ -260,7 +317,7 @@ function savePopupNotes(chain,oid,el){
  sd.chain=chain;
  storeData[key]=sd;
  saveLocal();
- if(firebaseReady()){db.ref("store-locations/"+chain+"/"+key).set(sd).catch(err=>console.log("Firebase save failed, kept on this device",err));}
+ pushStoreToFirebase(chain,key);
  applyAlertClass(chain,key,sd.notes);
 }
 function openEdit(chain,oid,lat,lng){
@@ -280,7 +337,7 @@ function saveStore(){
  const chain=currentEdit.chain;
  storeData[key]={storeNum:num,notes:notes,lat:currentEdit.lat,lng:currentEdit.lng,chain:chain};
  saveLocal();
- if(firebaseReady()){db.ref("store-locations/"+chain+"/"+key).set(storeData[key]).catch(err=>console.log("Firebase save failed, kept on this device",err));}
+ pushStoreToFirebase(chain,key);
  closeEdit();
  // Update the existing marker in place so its map position stays exactly the same
  const marker=storeMarkers[chain+":"+String(key)];
