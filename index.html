@@ -30,9 +30,12 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .edit-panel button{background:#3b82f6;color:#fff;border:none;border-radius:4px;padding:6px 12px;font-size:13px;cursor:pointer;margin-right:6px}
 .edit-panel .cancel{background:#6b7280}
 .badge-icon.f4l-badge{background:#ef4444}
+/* While the map is zooming, store markers stay hidden; they are re-anchored on zoomend */
+.leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.badge-icon,.leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.store-dot-icon{visibility:hidden!important}
+.clear-stores-btn{position:absolute;top:126px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;display:none}
 .driver-icon{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35)}
 .loc-status{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:6px 12px;font-size:12px;color:#facc15;display:none;max-width:80vw;text-align:center}
-.badge-icon{background:#3b82f6;color:#fff;border:3px solid #fff;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;box-shadow:0 0 4px rgba(0,0,0,.5);position:relative}
+.badge-icon{background:#3b82f6;color:#fff;border:3px solid #fff;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;box-shadow:0 0 4px rgba(0,0,0,.5);position:absolute}
 .leaflet-popup-content-wrapper{background:#1a1f2e;color:#e0e0e0;border-radius:6px}
 .leaflet-popup-content{font-size:13px}
 .leaflet-popup-tip{background:#1a1f2e}
@@ -83,10 +86,11 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <h1>Ralphs & Food 4 Less</h1>
 <p>Southern California store map prototype</p>
 </div>
-<div class="version">12.19.26 V0.09</div>
+<div class="version">12.19.26 V0.10</div>
 <div class="sync-status" id="syncStatus">Sync: connecting...</div>
 <button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
 <div class="admin-status" id="adminStatus"></div>
+<button class="clear-stores-btn" id="clearStoresBtn" type="button" onclick="clearSavedStores()">Clear saved stores</button>
 <div class="legend">
 <div class="legend-item"><div class="dot" style="background:#3b82f6"></div> Ralphs (numbered)</div>
 <div class="legend-item"><div class="dot" style="background:#1e3a5f"></div> Ralphs (no number yet)</div>
@@ -233,21 +237,40 @@ function pushStoreToFirebase(chain,key){
 map.whenReady(function(){
  map.invalidateSize(true);
 });
-map.on("zoomstart",function(){
+// Store markers: hide every store div-icon while the zoom is animating, then put each one
+// back exactly on its own lat/lng when the zoom finishes (buttons, double-tap, wheel, pinch).
+let storeZoomHideTimer=null;
+function setStoreMarkersZoomHidden(hidden){
+ map.getContainer().classList.toggle("store-zooming",hidden);
+}
+function reanchorStoreMarkers(){
  Object.keys(storeMarkers).forEach(function(k){
   var m=storeMarkers[k];
-  if(m&&m._icon){m._icon.style.display="none";}
+  if(!m)return;
+  try{
+   // setLatLng recomputes the pixel position from the marker's lat/lng at the final zoom
+   var ll=m.getLatLng();
+   m.setLatLng(L.latLng(ll.lat,ll.lng));
+  }catch(e){}
+  if(m._icon){m._icon.style.display="";m._icon.style.visibility="";}
  });
-});
-map.on("zoomend",function(){
- Object.keys(storeMarkers).forEach(function(k){
-  var m=storeMarkers[k];
-  if(m&&m._icon){
-   m._icon.style.display="";
-   if(typeof m.update==="function"){try{m.update();}catch(e){}}
-  }
- });
- if(typeof map.invalidateSize==="function"){map.invalidateSize(true);}
+}
+function beginStoreZoomHide(){
+ if(storeZoomHideTimer){clearTimeout(storeZoomHideTimer);storeZoomHideTimer=null;}
+ setStoreMarkersZoomHidden(true);
+}
+function endStoreZoomHide(){
+ reanchorStoreMarkers();
+ setStoreMarkersZoomHidden(false);
+ if(storeZoomHideTimer){clearTimeout(storeZoomHideTimer);storeZoomHideTimer=null;}
+}
+map.on("zoomstart zoomanim",beginStoreZoomHide);
+map.on("zoomend",endStoreZoomHide);
+// Safety net: if a gesture ends without zoomend (e.g. pinch released at the same zoom), show them again.
+map.on("moveend",function(){
+ if(!map.getContainer().classList.contains("store-zooming"))return;
+ if(storeZoomHideTimer)clearTimeout(storeZoomHideTimer);
+ storeZoomHideTimer=setTimeout(function(){storeZoomHideTimer=null;if(!map._animatingZoom)endStoreZoomHide();},350);
 });
 function hasAlertNote(notes){
  return /\b(construction|closed|entry|caution)\b/i.test(notes||"");
@@ -607,6 +630,7 @@ function applyAdminMode(){
  const btn=document.getElementById("adminToggle");
  btn.textContent=adminMode?"Admin view: On":"Admin view: Off";
  btn.classList.toggle("on",adminMode);
+ updateClearStoresButton();
  if(adminMode){
   removeOwnDot();
   startAdminFeed();
@@ -615,6 +639,27 @@ function applyAdminMode(){
   stopAdminFeed();
   if(lastPos)showDriver({coords:{latitude:lastPos.lat,longitude:lastPos.lng,accuracy:lastPos.acc}});
  }
+}
+// Admin-only: wipe saved store numbers on this device and in Firebase.
+function updateClearStoresButton(){
+ const btn=document.getElementById("clearStoresBtn");
+ if(btn)btn.style.display=adminMode?"block":"none";
+}
+function clearSavedStores(){
+ if(!adminMode)return;
+ if(!confirm("Clear ALL saved store numbers? This removes them from this device and from Firebase for everyone. This cannot be undone."))return;
+ try{localStorage.removeItem(STORE_KEY);}catch(e){}
+ Object.keys(storeData).forEach(k=>delete storeData[k]);
+ renderRalphs();
+ renderFood4Less();
+ updateStats();
+ if(!firebaseReady()){setSyncStatus("err","Sync: offline - cleared on this device only");return;}
+ Promise.all([db.ref("store-locations/ralphs").remove(),db.ref("store-locations/food4less").remove()]).then(()=>{
+  setSyncStatus("","Sync: live");
+ }).catch(err=>{
+  console.log("Clear saved stores failed",err);
+  setSyncStatus("err","Sync: clear failed in Firebase");
+ });
 }
 function toggleAdmin(){
  adminMode=!adminMode;
