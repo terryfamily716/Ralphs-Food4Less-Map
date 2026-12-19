@@ -6,7 +6,6 @@
 <title>Ralphs & Food 4 Less Map - SoCal Prototype</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="leaflet-rotate.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <style>
@@ -73,6 +72,9 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .terminal-marker svg{width:40px;height:36px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .terminal-label{margin-top:2px;background:rgba(15,20,25,.94);color:#facc15;border:1px solid #facc15;border-radius:4px;padding:3px 8px;font-size:18px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center}
 .legend-terminal{width:16px;height:14px;background:#facc15;border:2px solid #003594;clip-path:polygon(0 35%,12% 35%,12% 0,28% 0,28% 35%,42% 35%,42% 0,58% 0,58% 35%,72% 35%,72% 0,88% 0,88% 35%,100% 35%,100% 100%,0 100%)}
+.sync-status{position:absolute;top:10px;right:10px;z-index:1000;background:rgba(15,20,25,.92);border:1px solid #3b82f6;border-radius:6px;padding:4px 10px;font-size:11px;color:#9ca3af}
+.sync-status.ok{color:#4ade80;border-color:#4ade80}
+.sync-status.err{color:#ef4444;border-color:#ef4444}
 </style>
 </head>
 <body>
@@ -80,7 +82,8 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 <h1>Ralphs & Food 4 Less</h1>
 <p>Southern California store map prototype</p>
 </div>
-<div class="version">12.19.26 V0.08</div>
+<div class="version">12.19.26 V0.09</div>
+<div class="sync-status" id="syncStatus">Sync: connecting...</div>
 <button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
 <div class="admin-status" id="adminStatus"></div>
 <div class="legend">
@@ -111,7 +114,17 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 const RALPHS_URL="https://services7.arcgis.com/2yAm9dFr5Sk8XULx/ArcGIS/rest/services/Ralphs_Grocery_LA_and_SD/FeatureServer/7/query?where=OBJECTID%3E0&outFields=OBJECTID,CONAME,ADDR,CITY,STATE_NAME&f=geojson&resultRecordCount=1000";
 const firebaseConfig={apiKey:"AIzaSyDVSN_ZqKIkzlTbFgOkCrze8F6zIHuFho4",authDomain:"bid-day-chat.firebaseapp.com",databaseURL:"https://bid-day-chat-default-rtdb.firebaseio.com",projectId:"bid-day-chat",storageBucket:"bid-day-chat.firebasestorage.app",messagingSenderId:"484760625011",appId:"1:484760625011:web:5423a150cc158e8692af06"};let db=null;
 try{firebase.initializeApp(firebaseConfig);db=firebase.database();}catch(e){console.log("Firebase init failed",e);}
-const storeData={};const food4less=[{"id":"f4l-44","name":"Food 4 Less - Los Angeles","addr":"5318 S Main St","city":"Los Angeles","zip":"90037","lat":33.9940218,"lng":-118.2738752},{"id":"f4l-88","name":"Food 4 Less - West Covina","addr":"615 N Azusa Ave","city":"West Covina","zip":"91791","lat":34.0815896,"lng":-117.9093464},{"id":"f4l-45","name":"Food 4 Less - Los Angeles","addr":"1820 W Slauson Ave","city":"Los Angeles","zip":"90047","lat":33.9890705,"lng":-118.3102189},{"id":"f4l-89","name":"Food 4 Less - Whittier","addr":"7810 Norwalk Blvd","city":"Whittier","zip":"90606","lat":33.9744216,"lng":-118.0741205},{"id":"f4l-46","name":"Food 4 Less - Los Angeles","addr":"18318 Vanowen St","city":"Los Angeles","zip":"91335","lat":34.1938003,"lng":-118.5320484},{"id":"f4l-47","name":"Food 4 Less - Los Angeles","addr":"11840 Wilmington Ave","city":"Los Angeles","zip":"90059","lat":33.9248913,"lng":-118.2388863},{"id":"f4l-48","name":"Food 4 Less - Los Angeles","addr":"12689 Glenoaks Blvd","city":"Los Angeles","zip":"91342","lat":34.2997424,"lng":-118.4419673},{"id":"f4l-49","name":"Food 4 Less - Los Angeles","addr":"1700 W 6Th St","city":"Los Angeles","zip":"90017","lat":34.0572867,"lng":-118.2699557},{"id":"f4l-90","name":"Food 4 Less - Whittier","addr":"13413 Telegraph Rd","city":"Whittier","zip":"90605","lat":33.9400381,"lng":-118.0458772},{"id":"f4l-91","name":"Food 4 Less - Wilmington","addr":"336 W Anaheim St","city":"Wilmington","zip":"90744","lat":33.7797488,"lng":-118.2655246},{"id":"f4l-50","name":"Food 4 Less - Lynwood","addr":"11245 Long Beach Blvd","city":"Lynwood","zip":"90262","lat":33.9290745,"lng":-118.2110666},{"id":"f4l-51","name":"Food 4 Less - Maywood","addr":"4400 Slauson Ave","city":"Maywood","zip":"90270","lat":33.987305,"lng":-118.1877181},{"id":"f4l-52","name":"Food 4 Less - Moreno Valley","addr":"24500 Alessandro Blvd","city":"Moreno Valley","zip":"92553","lat":33.9173529,"lng":-117.2335621},{"id":"f4l-53","name":"Food 4 Less - Moreno Valley","addr":"12200 Perris Blvd","city":"Moreno Valley","zip":"92557","lat":33.9434939,"lng":-117.2263028},{"id":"f4l-10","name":"Food 4 Less - Canoga Park","addr":"20155 Saticoy St","city":"Canoga Park","zip":"91306","lat":34.2083866,"lng":-118.5722316},{"id":"f4l-11","name":"Food 4 Less - Cathedral City","addr":"34251 Date Palm Dr","city":"Cathedral City","zip":"92234","lat":33.7996287,"lng":-116.4581215},{"id":"f4l-55","name":"Food 4 Less - National City","addr":"1320 E 30Th St","city":"National City","zip":"91950","lat":32.6605698,"lng":-117.0859509},{"id":"f4l-12","name":"Food 4 Less - Chula Vista","addr":"660 Palomar St","city":"Chula Vista","zip":"91911","lat":32.6038019,"lng":-117.0838441},{"id":"f4l-56","name":"Food 4 Less - North Hills","addr":"16208 Parthenia St","city":"North Hills","zip":"91343","lat":34.2283323,"lng":-118.4853668},{"id":"f4l-13","name":"Food 4 Less - Coachella","addr":"49241 Grapefruit Blvd","city":"Coachella","zip":"92236","lat":33.6912177,"lng":-116.1839978},{"id":"f4l-57","name":"Food 4 Less - North Hollywood","addr":"8035 Webb Ave","city":"North Hollywood","zip":"91605","lat":34.2163332,"lng":-118.3884173},{"id":"f4l-14","name":"Food 4 Less - Colton","addr":"1150 N Pepper Ave","city":"Colton","zip":"92324","lat":34.0795726,"lng":-117.3528741},{"id":"f4l-58","name":"Food 4 Less - Ontario","addr":"2246 S Euclid Ave","city":"Ontario","zip":"91762","lat":34.0325419,"lng":-117.651123},{"id":"f4l-15","name":"Food 4 Less - Compton","addr":"1900 W Rosecrans Ave","city":"Compton","zip":"90220","lat":33.9027344,"lng":-118.2526396},{"id":"f4l-59","name":"Food 4 Less - Oxnard","addr":"250 W Esplanade Dr","city":"Oxnard","zip":"93036","lat":34.2321712,"lng":-119.1763643},{"id":"f4l-16","name":"Food 4 Less - Downey","addr":"13525 Lakewood Blvd","city":"Downey","zip":"90242","lat":33.905217,"lng":-118.1444391},{"id":"f4l-17","name":"Food 4 Less - El Cajon","addr":"444 Broadway","city":"El Cajon","zip":"92021","lat":32.8077389,"lng":-116.9574467},{"id":"f4l-18","name":"Food 4 Less - El Centro","addr":"2420 Cottonwood Dr","city":"El Centro","zip":"92243","lat":32.8159479,"lng":-115.5709351},{"id":"f4l-19","name":"Food 4 Less - El Monte","addr":"11950 Garvey Ave","city":"El Monte","zip":"91732","lat":34.0627467,"lng":-118.0205435},{"id":"f4l-1","name":"Food 4 Less - Anaheim","addr":"1616 W Katella Ave","city":"Anaheim","zip":"92802","lat":33.8030407,"lng":-117.9375221},{"id":"f4l-2","name":"Food 4 Less - Apple Valley","addr":"20600 Bear Valley Rd","city":"Apple Valley","zip":"92308","lat":34.4714612,"lng":-117.2147511},{"id":"f4l-3","name":"Food 4 Less - Apple Valley","addr":"20801 Bear Valley Rd","city":"Apple Valley","zip":"92308","lat":34.4713748,"lng":-117.209637},{"id":"f4l-4","name":"Food 4 Less - Arleta","addr":"9635 Laurel Canyon Blvd","city":"Arleta","zip":"91331","lat":34.2445497,"lng":-118.4171611},{"id":"f4l-5","name":"Food 4 Less - Baldwin Park","addr":"3000 Baldwin Park Blvd","city":"Baldwin Park","zip":"91706","lat":34.068815,"lng":-117.9790983},{"id":"f4l-6","name":"Food 4 Less - Barstow","addr":"580 E Virginia Way","city":"Barstow","zip":"92311","lat":34.8880882,"lng":-117.0202863},{"id":"f4l-7","name":"Food 4 Less - Beaumont","addr":"1691 E Sixth St","city":"Beaumont","zip":"92223","lat":33.9278905,"lng":-116.9482893},{"id":"f4l-8","name":"Food 4 Less - Bell Gardens","addr":"6901 Eastern Ave","city":"Bell Gardens","zip":"90201","lat":33.9697267,"lng":-118.1646062},{"id":"f4l-9","name":"Food 4 Less - Calexico","addr":"109 W Birch St","city":"Calexico","zip":"92231","lat":32.6790213,"lng":-115.5086417},{"id":"f4l-60","name":"Food 4 Less - Pacoima","addr":"12765 Van Nuys Blvd","city":"Pacoima","zip":"91331","lat":34.275452,"lng":-118.4093659},{"id":"f4l-61","name":"Food 4 Less - Palmdale","addr":"2341 E Avenue S","city":"Palmdale","zip":"93550","lat":34.5581344,"lng":-118.0870111},{"id":"f4l-62","name":"Food 4 Less - Panorama City","addr":"8530 Tobias Ave","city":"Panorama City","zip":"91402","lat":34.2252487,"lng":-118.4515791},{"id":"f4l-63","name":"Food 4 Less - Pasadena","addr":"1329 N Lake Ave","city":"Pasadena","zip":"91104","lat":34.1688033,"lng":-118.1323113},{"id":"f4l-20","name":"Food 4 Less - Escondido","addr":"644 N Broadway","city":"Escondido","zip":"92025","lat":33.1287191,"lng":-117.0829984},{"id":"f4l-64","name":"Food 4 Less - Perris","addr":"1688 N Perris Blvd Ste E","city":"Perris","zip":"92571","lat":33.8038614,"lng":-117.2261728},{"id":"f4l-21","name":"Food 4 Less - Fontana","addr":"16991 Valley Blvd","city":"Fontana","zip":"92335","lat":34.0703102,"lng":-117.4337371},{"id":"f4l-65","name":"Food 4 Less - Pico Rivera","addr":"8620 Whittier Blvd","city":"Pico Rivera","zip":"90660","lat":34.0030071,"lng":-118.0880677},{"id":"f4l-22","name":"Food 4 Less - Fullerton","addr":"914 W Orangethorpe Ave","city":"Fullerton","zip":"92832","lat":33.859287,"lng":-117.9407641},{"id":"f4l-66","name":"Food 4 Less - Pomona","addr":"2090 S Garey Ave","city":"Pomona","zip":"91766","lat":34.0344463,"lng":-117.7477004},{"id":"f4l-23","name":"Food 4 Less - Gardena","addr":"1299 W Artesia Blvd","city":"Gardena","zip":"90248","lat":33.8729309,"lng":-118.2909691},{"id":"f4l-67","name":"Food 4 Less - Rancho Cucamonga","addr":"12879 Foothill Blvd","city":"Rancho Cucamonga","zip":"91739","lat":34.1062271,"lng":-117.5241657},{"id":"f4l-24","name":"Food 4 Less - Hawaiian Gardens","addr":"12222 Carson St","city":"Hawaiian Gardens","zip":"90716","lat":33.8313624,"lng":-118.070969},{"id":"f4l-68","name":"Food 4 Less - Redlands","addr":"2070 W Redlands Blvd","city":"Redlands","zip":"92373","lat":34.0631138,"lng":-117.2246465},{"id":"f4l-25","name":"Food 4 Less - Hawthorne","addr":"14500 Ocean Gate Ave","city":"Hawthorne","zip":"90250","lat":33.9001951,"lng":-118.3669833},{"id":"f4l-69","name":"Food 4 Less - Rialto","addr":"1410 W Foothill Blvd","city":"Rialto","zip":"92376","lat":34.1068013,"lng":-117.3989934},{"id":"f4l-26","name":"Food 4 Less - Highland","addr":"26529 Highland Ave","city":"Highland","zip":"92346","lat":34.1357692,"lng":-117.2267093},{"id":"f4l-27","name":"Food 4 Less - Huntington Park","addr":"6920 Santa Fe Ave","city":"Huntington Park","zip":"90255","lat":33.9767156,"lng":-118.230182},{"id":"f4l-28","name":"Food 4 Less - Indio","addr":"82124 US Highway 111","city":"Indio","zip":"92201","lat":33.714762,"lng":-116.2332013},{"id":"f4l-29","name":"Food 4 Less - Inglewood","addr":"3200 W Century Blvd","city":"Inglewood","zip":"90303","lat":33.9454127,"lng":-118.3277402},{"id":"f4l-70","name":"Food 4 Less - Riverside","addr":"4250 Van Buren Blvd","city":"Riverside","zip":"92503","lat":33.9271839,"lng":-117.4522013},{"id":"f4l-71","name":"Food 4 Less - Riverside","addr":"3900 Chicago Ave","city":"Riverside","zip":"92507","lat":33.9746945,"lng":-117.3484207},{"id":"f4l-72","name":"Food 4 Less - San Bernardino","addr":"555 W 2Nd St Ste A","city":"San Bernardino","zip":"92401","lat":34.1026887,"lng":-117.2953942},{"id":"f4l-73","name":"Food 4 Less - San Diego","addr":"312 Euclid Ave","city":"San Diego","zip":"92114","lat":32.7081712,"lng":-117.0859451},{"id":"f4l-30","name":"Food 4 Less - La Puente","addr":"1821 N Hacienda Blvd","city":"La Puente","zip":"91744","lat":34.0506887,"lng":-117.943814},{"id":"f4l-74","name":"Food 4 Less - San Diego","addr":"5975 University Ave","city":"San Diego","zip":"92115","lat":32.7517366,"lng":-117.0676263},{"id":"f4l-31","name":"Food 4 Less - Lancaster","addr":"44455 Valley Central Way","city":"Lancaster","zip":"93536","lat":34.6900686,"lng":-118.1721807},{"id":"f4l-75","name":"Food 4 Less - San Diego","addr":"4995 Shawline St","city":"San Diego","zip":"92111","lat":32.8324835,"lng":-117.1637513},{"id":"f4l-32","name":"Food 4 Less - Lemon Grove","addr":"7420 Broadway","city":"Lemon Grove","zip":"91945","lat":32.7426756,"lng":-117.0379175},{"id":"f4l-76","name":"Food 4 Less - San Diego","addr":"7730 Hazard Center Dr","city":"San Diego","zip":"92108","lat":32.7709021,"lng":-117.1557816},{"id":"f4l-33","name":"Food 4 Less - Long Beach","addr":"6700 Cherry Ave","city":"Long Beach","zip":"90805","lat":33.8765184,"lng":-118.1686311},{"id":"f4l-77","name":"Food 4 Less - Santa Ana","addr":"2140 S Bristol St","city":"Santa Ana","zip":"92704","lat":33.7185489,"lng":-117.8853456},{"id":"f4l-34","name":"Food 4 Less - Long Beach","addr":"3210 E Anaheim St","city":"Long Beach","zip":"90804","lat":33.7825312,"lng":-118.1543882},{"id":"f4l-78","name":"Food 4 Less - Santa Ana","addr":"315 E 1st St","city":"Santa Ana","zip":"92701","lat":33.7455873,"lng":-117.8654651},{"id":"f4l-35","name":"Food 4 Less - Los Angeles","addr":"5100 N Figueroa St","city":"Los Angeles","zip":"90042","lat":34.1056062,"lng":-118.2007401},{"id":"f4l-79","name":"Food 4 Less - Santa Clarita","addr":"19200 Soledad Canyon Rd","city":"Santa Clarita","zip":"91351","lat":34.4156657,"lng":-118.4706013},{"id":"f4l-36","name":"Food 4 Less - Los Angeles","addr":"11507 S Western Ave","city":"Los Angeles","zip":"90047","lat":33.9297869,"lng":-118.3090224},{"id":"f4l-37","name":"Food 4 Less - Los Angeles","addr":"1717 S Western Ave","city":"Los Angeles","zip":"90006","lat":34.042511,"lng":-118.3090805},{"id":"f4l-38","name":"Food 4 Less - Los Angeles","addr":"1651 E 103Rd St","city":"Los Angeles","zip":"90002","lat":33.9432594,"lng":-118.2448397},{"id":"f4l-39","name":"Food 4 Less - Los Angeles","addr":"4910 Huntington Dr S","city":"Los Angeles","zip":"90032","lat":34.0866796,"lng":-118.1759688},{"id":"f4l-80","name":"Food 4 Less - Santee","addr":"9430 Cuyamaca St","city":"Santee","zip":"92071","lat":32.8482777,"lng":-116.9834961},{"id":"f4l-81","name":"Food 4 Less - Signal Hill","addr":"1600 E Willow St","city":"Signal Hill","zip":"90755","lat":33.8041966,"lng":-118.1719162},{"id":"f4l-82","name":"Food 4 Less - Temecula","addr":"26419 Ynez Rd","city":"Temecula","zip":"92591","lat":33.5239683,"lng":-117.1594929},{"id":"f4l-83","name":"Food 4 Less - Torrance","addr":"851 Sepulveda Blvd","city":"Torrance","zip":"90502","lat":33.8098434,"lng":-118.2895635},{"id":"f4l-40","name":"Food 4 Less - Los Angeles","addr":"1091 S Hoover St","city":"Los Angeles","zip":"90006","lat":34.0510563,"lng":-118.2842491},{"id":"f4l-84","name":"Food 4 Less - Van Nuys","addr":"16530 Sherman Way","city":"Van Nuys","zip":"91406","lat":34.2006442,"lng":-118.4940637},{"id":"f4l-41","name":"Food 4 Less - Los Angeles","addr":"3654 E Olympic Blvd","city":"Los Angeles","zip":"90023","lat":34.0187701,"lng":-118.1984674},{"id":"f4l-85","name":"Food 4 Less - Victorville","addr":"16266 Bear Valley Rd","city":"Victorville","zip":"92392","lat":34.470869,"lng":-117.3087336},{"id":"f4l-42","name":"Food 4 Less - Los Angeles","addr":"1748 S. Jefferson Blvd.","city":"Los Angeles","zip":"90018","lat":34.0254883,"lng":-118.3070804},{"id":"f4l-86","name":"Food 4 Less - Victorville","addr":"14738 La Paz Dr","city":"Victorville","zip":"92392","lat":34.5178984,"lng":-117.314404},{"id":"f4l-43","name":"Food 4 Less - Los Angeles","addr":"2750 E 1st St","city":"Los Angeles","zip":"90033","lat":34.0416966,"lng":-118.2053728},{"id":"f4l-87","name":"Food 4 Less - Vista","addr":"500 Hacienda Dr","city":"Vista","zip":"92083","lat":33.193437,"lng":-117.2508945}];
+const storeData={};const food4less=[PLACEHOLDER_F4L];
+let driverMarker=null,driverAccuracy=null,driverWatch=null,centeredOnDriver=false,followDriver=true,lastHeading=null;
+const pageParams=new URLSearchParams(location.search);
+const DRIVER_ID_KEY="ralphs-food4less-driver-id";
+const DRIVER_NAME_KEY="ralphs-food4less-driver-name";
+const ADMIN_KEY="ralphs-food4less-admin-view";
+let adminMode=false;
+if(pageParams.has("admin")){adminMode=pageParams.get("admin")!=="0";}
+else{try{adminMode=localStorage.getItem(ADMIN_KEY)==="1";}catch(e){}}
+let lastPos=null,lastPublish=0,publishError="";
+const adminDrivers={},adminMarkers={};let adminRef=null;
 const map=L.map("map",{zoomControl:true,rotate:true,bearing:0,rotateControl:false,touchRotate:false,shiftKeyRotate:false}).setView([33.87,-117.92],9);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"&copy; OpenStreetMap contributors",maxZoom:18}).addTo(map);
 const ralphsLayer=L.layerGroup().addTo(map);
@@ -122,40 +135,70 @@ const DISTRIBUTION_CENTERS=[
  {city:"Paramount",addr:"14900 South Garfield Avenue",lat:33.89817,lng:-118.16875}
 ];
 function warehouseIcon(city){
- return L.divIcon({className:"terminal-icon",html:'<div class="terminal-marker"><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M2 16V8h5v4h5V4h5v8h6V4h5v8h5V8h5v8H2z" fill="#facc15" stroke="#003594" stroke-width="1.5"/><rect x="3" y="16" width="34" height="18" fill="#facc15" stroke="#003594" stroke-width="1.5"/><rect x="15" y="22" width="10" height="12" fill="#003594"/><rect x="6" y="20" width="6" height="5" fill="#003594"/><rect x="28" y="20" width="6" height="5" fill="#003594"/></svg><div class="terminal-label">'+city+"</div></div>",iconSize:[90,58],iconAnchor:[45,36]});
+ return L.divIcon({className:"terminal-icon",html:'<div class="terminal-marker"><svg viewBox="0 0 40 36" aria-hidden="true"><path d="M2 16V8h5v4h5V4h5v8h6V4h5v8h5V8h5V8h5V8h5V8H2z" fill="#facc15" stroke="#003594" stroke-width="1.5"/><rect x="3" y="16" width="34" height="18" fill="#facc15" stroke="#003594" stroke-width="1.5"/><rect x="15" y="22" width="10" height="12" fill="#003594"/><rect x="6" y="20" width="6" height="5" fill="#003594"/><rect x="28" y="20" width="6" height="5" fill="#003594"/></svg><div class="terminal-label">'+city+"</div></div>",iconSize:[90,58],iconAnchor:[45,36]});
 }
 DISTRIBUTION_CENTERS.forEach(dc=>{
  L.marker([dc.lat,dc.lng],{icon:warehouseIcon(dc.city),zIndexOffset:600,title:dc.city+" distribution center"}).addTo(map).bindPopup("<b>"+dc.city+"</b><br>Distribution center<br>"+dc.addr+"<br>"+dc.city+", CA<br>Not a retail store");
 });
-let ralphsCount=0,currentEdit=null;
 const STORE_KEY="ralphs-food4less-store-data";
 function firebaseReady(){return !!db && firebaseConfig.apiKey!=="YOUR_API_KEY";}
+function setSyncStatus(state,msg){
+ const el=document.getElementById("syncStatus");
+ if(!el)return;
+ el.className="sync-status"+(state?" "+state:"");
+ el.textContent=msg;
+}
 function loadLocal(){
- try{const raw=localStorage.getItem(STORE_KEY);if(raw){const saved=JSON.parse(raw);Object.keys(saved).forEach(k=>{storeData[k]=saved[k];});}}catch(e){console.log("Local store data unavailable",e);}
+ try{const raw=localStorage.getItem(STORE_KEY);if(raw){const saved=JSON.parse(raw);Object.keys(saved).forEach(k=>{storeData[k]=saved[k]);});}}catch(e){console.log("Local store data unavailable",e);}
 }
 function saveLocal(){
  try{localStorage.setItem(STORE_KEY,JSON.stringify(storeData));}catch(e){console.log("Could not save locally",e);}
 }
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&","<":"<",">":">",'"':""","'":"&#39;"}[c]));}
 function loadStoreData(){
  loadLocal();
  renderRalphs();
  renderFood4Less();
- if(!firebaseReady())return;
- // Real-time listeners so saved store numbers and larger badges sync instantly to all devices
+ if(!firebaseReady()){setSyncStatus("err","Sync: offline - local only");return;}
+ setSyncStatus("","Sync: live");
  db.ref("store-locations/ralphs").on("value", snap => {
   snap.forEach(c => { storeData[c.key] = c.val(); });
   saveLocal();
   renderRalphs();
   updateStats();
+ }, err => {
+  console.log("Ralphs store sync failed",err);
+  setSyncStatus("err","Sync: Ralphs feed error");
  });
  db.ref("store-locations/food4less").on("value", snap => {
   snap.forEach(c => { storeData[c.key] = c.val(); });
   saveLocal();
   renderFood4Less();
   updateStats();
+ }, err => {
+  console.log("Food4Less store sync failed",err);
+  setSyncStatus("err","Sync: Food 4 Less feed error");
  });
 }
+map.whenReady(function(){
+ map.invalidateSize(true);
+});
+map.on("zoomstart",function(){
+ Object.keys(storeMarkers).forEach(function(k){
+  var m=storeMarkers[k];
+  if(m&&m._icon){m._icon.style.display="none";}
+ });
+});
+map.on("zoomend",function(){
+ Object.keys(storeMarkers).forEach(function(k){
+  var m=storeMarkers[k];
+  if(m&&m._icon){
+   m._icon.style.display="";
+   if(typeof m.update==="function"){try{m.update();}catch(e){}}
+  }
+ });
+ if(typeof map.invalidateSize==="function"){map.invalidateSize(true);}
+});
 function hasAlertNote(notes){
  return /\b(construction|closed|entry|caution)\b/i.test(notes||"");
 }
@@ -176,7 +219,7 @@ function renderRalphs(){
    }else{
     marker=L.marker([lat,lng],{icon:L.divIcon({className:"store-dot-icon",html:'<div class="store-dot ralphs-dot'+(hasAlertNote(sd.notes)?" alert-pulse":"")+'"></div>',iconSize:[18,18],iconAnchor:[9,9]})});
    }
-   const popup=`<b>${esc(p.CONAME)}</b><br>${esc(p.ADDR)}<br>${esc(p.CITY)}, ${esc(p.STATE_NAME)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('ralphs',${JSON.stringify(String(oid)).replace(/"/g,"&quot;")},${lat},${lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('ralphs',${JSON.stringify(String(oid)).replace(/"/g,"&quot;")},this)">${esc(sd.notes||"")}</textarea>`;
+   const popup=`<b>${esc(p.CONAME)}</b><br>${esc(p.ADDR)}<br>${esc(p.CITY)}, ${esc(p.STATE_NAME)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('ralphs',${JSON.stringify(String(oid)).replace(/"/g,""")},${lat},${lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('ralphs',${JSON.stringify(String(oid)).replace(/"/g,""")},this)">${esc(sd.notes||"")}</textarea>`;
    marker.bindPopup(popup).addTo(ralphsLayer);
    storeMarkers["ralphs:"+String(oid)]=marker;
    ralphsCount++;
@@ -195,28 +238,20 @@ function renderFood4Less(){
   }else{
    marker=L.marker([s.lat,s.lng],{icon:L.divIcon({className:"store-dot-icon",html:'<div class="store-dot f4l-dot'+(hasAlertNote(sd.notes)?" alert-pulse":"")+'"></div>',iconSize:[18,18],iconAnchor:[9,9]})});
   }
-  const popup=`<b>${esc(s.name)}</b><br>${esc(s.addr)}<br>${esc(s.city)}, CA ${esc(s.zip)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('food4less',${JSON.stringify(s.id).replace(/"/g,"&quot;")},${s.lat},${s.lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('food4less',${JSON.stringify(s.id).replace(/"/g,"&quot;")},this)">${esc(sd.notes||"")}</textarea>`;
+  const popup=`<b>${esc(s.name)}</b><br>${esc(s.addr)}<br>${esc(s.city)}, CA ${esc(s.zip)}<br>${sd.storeNum?"Store #"+esc(sd.storeNum):"No store number yet"}<br><div class="popup-actions"><button onclick="openEdit('food4less',${JSON.stringify(s.id).replace(/"/g,""")},${s.lat},${s.lng})">Edit Store #</button>${dockLink(sd.storeNum)}</div><textarea class="popup-notes" placeholder="Notes (construction, entry, caution...)" oninput="savePopupNotes('food4less',${JSON.stringify(s.id).replace(/"/g,""")},this)">${esc(sd.notes||"")}</textarea>`;
   marker.bindPopup(popup).addTo(f4lLayer);
   storeMarkers["food4less:"+String(s.id)]=marker;
  });
  updateStats();
 }
-const DOCK_PHOTOS={"1":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/1-_2675_foothill_blvd.png","4":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/4.png","6":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/6-_17840_ventura_blvd.png","8":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/8-_1435_west_chapman_blvd.png","9":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/9-_3963_thousand_oaks_blvd.png","10":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/10.png","13":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/13.png","15":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/15.png","16":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/16-_670_s._western.png","17":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/17.png","19":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/19.png","20":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/20.png","21":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/21.png","22":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/22.png","26":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/26.png","32":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/32-_3410_w_3rd_st.png","33":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/33.png","39":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/39.png","41":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/41.png","44":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/44_.png","45":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/45.png","47":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/47.png","48":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/48.png","49":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/49-sunland_.png","51":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/51.png","52":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/52.png","53":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/53.png","54":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/54.png","55":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/55.png","56":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/56.png","57":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/57.png","58":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/58.png","59":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/59.png","62":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/62.png","63":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/63.png","64":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/64.png","67":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/67.png","68":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/68.png","70":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/70.png","71":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/71.png","72":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/72.png","75":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/75.png","76":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/76.png","77":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/77.png","78":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/78.png","79":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/79.png","80":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/80.png","81":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/81.png","83":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/83.png","84":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/84.png","85":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/85.png","86":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/86.png","87":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/87.png","88":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/88.png","90":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/90.png","95":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/95.png","96":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/96.png","97":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/97.png","98":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/98.png","99":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/99.png","100":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/100.png","108":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/108.png","110":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/110.png","111":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/111.png","113":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/113.png","115":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/115.png","117":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/117.png","118":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/118.png","120":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/120.png","123":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/123.png","127":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/127-_porter_ranch.png","131":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/warner_store.png","132":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/132.png","133":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/133_-_10901_venture_blvd.png","134":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/134_-211_n_glendale_blvd.png","135":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/135.png","136":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/136.png","139":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/139.png","140":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/140.png","144":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/144.png","145":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/145.png","147":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/147.png","154":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/154.png","156":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/156.png","159":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/159.png","160":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/160.png","161":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/161.png","163":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/163-_31874_del_obispo.png","165":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/165.png","166":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/166.png","167":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/167.png","173":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/173.png","175":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/175.png","178":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/178-6290_e_pch.png","179":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/179.png","181":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/181.png","185":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/185.png","186":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/186.png","188":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/188.png","189":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/189.png","190":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/190.png","192":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/192.png","193":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/193.png","196":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/196.png","198":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/198.png","201":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/201.png","205":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/205.png","206":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/206.png","207":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/207.png","209":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/209.png","210":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/210.png","212":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/212.png","213":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/213.png","219":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/219.png","220":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/220.png","221":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/221.png","222":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/222.png","223":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/223.png","233":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/233.png","235":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/235.png","245":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/245.png","250":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/250.png","251":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/__251.png","256":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/256.png","262":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/262.png","266":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/266.png","269":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/269.png","271":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/271_-__1320_los_osos.png","274":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/274.png","277":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/277.png","278":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/278.png","279":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/279.png","280":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/280.png","281":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/281.png","283":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/283.png","284":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/284.png","287":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/287.png","288":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/288.png","289":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/289.png","291":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/291.png","292":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/292.png","293":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/293.png","294":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/294.png","295":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/295.png","296":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/296.png","298":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/298.png","299":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/299.png","300":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/300.png","301":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/301.png","302":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/302.png","303":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/303.png","304":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/304.png","305":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/305.png","306":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/306.png","307":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/307.png","308":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/308.png","309":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/309.png","310":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/310.png","311":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/311.png","312":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/312.png","313":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/313.png","314":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/314.png","315":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/315.png","316":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/316.png","317":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/317.png","318":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/318.png","319":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/319.png","320":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/320.png","321":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/321.png","322":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/322.png","323":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/323.png","324":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/324.png","326":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/326.png","327":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/327.png","328":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/328.png","329":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/329.png","330":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/330.png","332":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/_332.png","333":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/333.png","335":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/335.png","336":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/336.png","337":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/337.png","338":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/338.png","339":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/339.png","340":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/340.png","341":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/341.png","343":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/343.png","344":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/344.png","345":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/345.png","346":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/346.png","347":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/347.png","348":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/348.png","349":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/349.png","350":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/350.png","351":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/351.png","352":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/352__.png","353":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/353__.png","354":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/354.png","355":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/355.png","356":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/356__.png","357":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/357__.png","358":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/358.png","359":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/359.png","360":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/360.png","362":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/362.png","363":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/363.png","364":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/364.png","365":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/365.png","366":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/366.png","367":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/367.png","368":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/368.png","369":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/369.png","370":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/370.png","371":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/371.png","374":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/374.png","375":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/375.png","376":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/376.png","377":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/377__.png","378":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/378.png","379":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/379.png","381":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/381.png","382":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/382.png","383":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/383.png","384":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/384.png","385":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/385.png","386":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/386.png","387":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/387.png","389":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/389.png","394":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/394.png","396":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/396.png","397":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/397.png","398":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/398.png","399":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/399.png","501":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/501.png","508":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/508.png","517":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/517__.png","518":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/518.png","520":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/520.png","532":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/532.png","534":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/534.png","604":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/604.png","609":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/609.png","611":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/611.png","620":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/620.png","630":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/630.png","642":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/642.png","644":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/644.png","645":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/645.png","646":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/646.png","648":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/648.png","656":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/656.png","664":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/664.png","650":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/650.png","680":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/680.png","681":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/681__.png","683":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/683.png","686":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/686.png","700":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/700.png","701":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/701.png","702":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/702.png","704":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/704.png","705":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/705.png","709":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/709.png","710":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/710.png","711":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/711.png","712":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/712-__1100_n_san_fernando_blvd.png","715":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/715-__330_n_atlantic_blvd.png","717":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/717.png","720":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/720.png","721":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/721.png","723":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/723.png","724":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/724.png","726":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/726.png","727":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/727.png","728":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/728.png","729":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/729.png","730":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/730_-e_foothill_blvd.png","731":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/731.png","738":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/738.png","739":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/739.png","742":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/742_-_1101_w_huntington_drive.png","741":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/41-_674_las_posas.png","744":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/744.png","745":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/745.png","752":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/752.png","753":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/753.png","755":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/755.png","756":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/756.png","757":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/757.png","759":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/759-_10861_weyburn_ave.png","760":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/760.png","761":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/761-13413_telegraph_rd.png","763":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/763.png","762":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/762.png","764":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/764.png","765":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/765__.png","766":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/766.png","767":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/767-_12689_glenoaks_blvd.png","769":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/769.png","770":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/770__.png","771":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/771.png","772":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/772.png","773":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/773.png","774":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/774.png","775":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/775.png","777":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/777.png","778":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/778.png","779":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/779.png","780":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/780.png","781":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/781.png","782":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/782.png","783":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/783.png","784":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/784.png","786":"https://ralphsdrivers.weebly.com/uploads/7/7/2/9/77295609/786__.png"};
+const DOCK_PHOTOS=PLACEHOLDER_DOCK;
 function dockLink(storeNum){
  if(!storeNum)return "";
  const num=String(storeNum).trim().replace(/^#/,"");
  const key=/^\d+$/.test(num)?String(parseInt(num,10)):num;
  const url=DOCK_PHOTOS[key];
  if(!url)return "";
- return ' <a class="dock-btn" href="'+url+'" target="_blank" rel="noopener">View Dock</a>';
-}
-function applyAlertClass(chain,key,notes){
- const marker=storeMarkers[chain+":"+String(key)];
- if(!marker)return;
- const el=marker.getElement();
- if(!el)return;
- const target=el.classList.contains("badge-icon")?el:el.querySelector(".store-dot");
- if(target)target.classList.toggle("alert-pulse", hasAlertNote(notes));
+ return ' <a class="dock-btn" href="'+url+'" target="_blank" rel=" noopener">View Dock</a>';
 }
 function savePopupNotes(chain,oid,el){
  const key=String(oid);
@@ -229,7 +264,7 @@ function savePopupNotes(chain,oid,el){
  applyAlertClass(chain,key,sd.notes);
 }
 function openEdit(chain,oid,lat,lng){
- currentEdit={chain:chain,oid:String(oid),lat:lat,lng:lng};
+ currentEdit={chain:chain,oid:String(oid),lat:lat,lng:lng);
  const sd=storeData[oid]||{};
  document.getElementById("editTitle").textContent="Edit Store "+(sd.storeNum?"#"+sd.storeNum:"");
  document.getElementById("storeNum").value=sd.storeNum||"";
@@ -243,11 +278,10 @@ function saveStore(){
  const notes=document.getElementById("storeNotes").value.trim();
  const key=currentEdit.oid;
  const chain=currentEdit.chain;
- storeData[key]={storeNum:num,notes:notes,lat:currentEdit.lat,lng:currentEdit.lng,chain:chain};
+ storeData[key]=Object.assign({},{storeNum:num,notes:notes,lat:currentEdit.lat,lng:currentEdit.lng,chain:chain});
  saveLocal();
  if(firebaseReady()){db.ref("store-locations/"+chain+"/"+key).set(storeData[key]).catch(err=>console.log("Firebase save failed, kept on this device",err));}
  closeEdit();
- // Update the existing marker in place so its map position stays exactly the same
  const marker=storeMarkers[chain+":"+String(key)];
  if(marker){
   const isF4l=chain==="food4less";
@@ -259,13 +293,11 @@ function saveStore(){
    icon=L.divIcon({className:"store-dot-icon",html:'<div class="store-dot '+dotClass+(hasAlertNote(notes)?" alert-pulse":"")+'"></div>',iconSize:[18,18],iconAnchor:[9,9]});
   }
   marker.setIcon(icon);
-  // Update popup store-number line without recreating the marker
   try{
    const popup=marker.getPopup();
    if(popup){
     let html=popup.getContent()||"";
     const numLine=num?"Store #"+esc(num):"No store number yet";
-    // Replace the store-number status line
     html=html.replace(/<br>(?:Store #|No store number yet)[^<]*/,"<br>"+numLine);
     marker.setPopupContent(html);
    }
@@ -274,36 +306,6 @@ function saveStore(){
  updateStats();
 }
 function updateStats(){document.getElementById("stats").innerHTML=`Ralphs: ${ralphsCount} (live)<br>Food 4 Less: ${food4less.length}<br>Numbered: ${Object.keys(storeData).filter(k=>storeData[k].storeNum).length}`;}
-loadStoreData();
-let driverMarker=null,driverAccuracy=null,driverWatch=null,centeredOnDriver=false,followDriver=true,lastHeading=null;
-const pageParams=new URLSearchParams(location.search);
-const DRIVER_ID_KEY="ralphs-food4less-driver-id";
-const DRIVER_NAME_KEY="ralphs-food4less-driver-name";
-const ADMIN_KEY="ralphs-food4less-admin-view";
-function getDriverId(){
- let id=null;
- try{id=localStorage.getItem(DRIVER_ID_KEY);}catch(e){}
- if(!id){
-  id="drv-"+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10));
-  try{localStorage.setItem(DRIVER_ID_KEY,id);}catch(e){}
- }
- return id;
-}
-const driverId=getDriverId();
-function getDriverName(){
- const fromUrl=(pageParams.get("name")||pageParams.get("driver")||"").trim();
- if(fromUrl){try{localStorage.setItem(DRIVER_NAME_KEY,fromUrl);}catch(e){}return fromUrl;}
- let saved="";
- try{saved=(localStorage.getItem(DRIVER_NAME_KEY)||"").trim();}catch(e){}
- return saved||"Larry Terry";
-}
-const driverName=getDriverName();
-let adminMode=false;
-if(pageParams.has("admin")){adminMode=pageParams.get("admin")!=="0";}
-else{try{adminMode=localStorage.getItem(ADMIN_KEY)==="1";}catch(e){}}
-let lastPos=null,lastPublish=0,publishError="";
-const adminDrivers={},adminMarkers={};
-let adminRef=null;
 function setLocStatus(msg){const el=document.getElementById("locStatus");if(!msg){el.style.display="none";return;}el.textContent=msg;el.style.display="block";}
 function setAdminStatus(msg){const el=document.getElementById("adminStatus");if(!adminMode||!msg){el.style.display="none";return;}el.textContent=msg;el.style.display="block";}
 function publishLocation(){
@@ -456,14 +458,12 @@ function upsertAdminMarker(id,d){
 }
 function renderAdminDrivers(){
  if(!adminMode)return;
- const seen={};
- Object.keys(adminDrivers).forEach(id=>{
+ const seen={}; Object.keys(adminDrivers).forEach(id=>{
   const d=adminDrivers[id];
   if(!d||typeof d.lat!=="number"||typeof d.lng!=="number")return;
   seen[id]=true;
   upsertAdminMarker(id,{lat:d.lat,lng:d.lng,accuracy:d.accuracy,timestamp:d.timestamp,name:d.name||id});
  });
- // Own driver not yet in the database snapshot: show the local position so it is not missing.
  if(!seen[driverId]&&lastPos){
   seen[driverId]=true;
   upsertAdminMarker(driverId,{lat:lastPos.lat,lng:lastPos.lng,accuracy:lastPos.acc,timestamp:lastPos.time,name:driverName});
@@ -514,7 +514,7 @@ function applyAdminMode(){
 }
 function toggleAdmin(){
  adminMode=!adminMode;
- try{localStorage.setItem(ADMIN_KEY,adminMode?"1":"0");}catch(e){}
+ try{localStorage.setItem(ADMIN_KEY,adminMode?"1":"0");}catch(e){})
  applyAdminMode();
 }
 applyAdminMode();
@@ -531,22 +531,22 @@ function showSharePrompt(){
  setShareStopVisible(false);
 }
 function hideSharePrompt(){
- document.getElementById("sharePrompt").style.display="none";
+ document.getElementById("sharePrompt").style.display="none";";
 }
 function acceptLocationShare(){
- try{localStorage.setItem(SHARE_KEY,"1");}catch(e){}
+ try{localStorage.setItem(SHARE_KEY,"1");}catch(e){})
  hideSharePrompt();
  setShareStopVisible(true);
  startDriverLocation();
 }
 function declineLocationShare(){
- try{localStorage.setItem(SHARE_KEY,"0");}catch(e){}
+ try{localStorage.setItem(SHARE_KEY,"0");}catch(e){})
  hideSharePrompt();
  setShareStopVisible(false);
  setLocStatus("");
 }
 function stopLocationShare(){
- try{localStorage.setItem(SHARE_KEY,"0");}catch(e){}
+ try{localStorage.setItem(SHARE_KEY,"0");}catch(e){})
  if(driverWatch!=null){navigator.geolocation.clearWatch(driverWatch);driverWatch=null;}
  removeOwnDot();
  lastPos=null;
@@ -566,19 +566,22 @@ function recenterOnMe(){
   return;
  }
  if(!("geolocation" in navigator)){setLocStatus("Location is not available in this browser.");return;}
- setLocStatus("Finding your location...");
+ setLocStatus("Getting your location...");
  navigator.geolocation.getCurrentPosition(pos=>{
-  updateHeading(pos,pos.coords.latitude,pos.coords.longitude);
+  showDriver(pos);
   centerOnPosition(pos.coords.latitude,pos.coords.longitude);
   applyHeadingUp();
-  setLocStatus("");
  },err=>{
-  if(err.code===1)setLocStatus("Location permission denied. Allow location to recenter the map.");
-  else if(err.code===2)setLocStatus("Location unavailable right now.");
-  else if(err.code===3)setLocStatus("Location request timed out.");
+  if(err.code===1)setLocStatus("Location permission denied.");
   else setLocStatus("Could not get location.");
- },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ },{enableHighAccuracy:true,timeout:20000});
 }
+let driverId="";
+try{driverId=localStorage.getItem(DRIVER_ID_KEY);}catch(e){})
+if(!driverId){driverId="driver-"+Math.random().toString(36).slice(2,10);try{localStorage.setItem(DRIVER_ID_KEY,driverId);}catch(e){}}
+let driverName="";
+try{driverName=localStorage.getItem(DRIVER_NAME_KEY)||"";}catch(e){})
+if(!driverName){driverName=prompt("Enter your name for the map:")||"Driver";try{localStorage.setItem(DRIVER_NAME_KEY,driverName);}catch(e){}}
 function maybeAskLocationShare(){
  if(locationOptedIn()){
   setShareStopVisible(true);
@@ -588,6 +591,7 @@ function maybeAskLocationShare(){
  }
 }
 maybeAskLocationShare();
+loadStoreData();
 </script>
 </body>
 </html>
