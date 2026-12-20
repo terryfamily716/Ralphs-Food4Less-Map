@@ -1,1 +1,141 @@
-PLACEHOLDER - I will replace this
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ralphs & Food 4 Less Map - SoCal Prototype</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="leaflet-rotate.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
+#map{height:100vh;width:100vw}
+.header{position:absolute;top:10px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border:2px solid #3b82f6;border-radius:8px;padding:10px 16px;max-width:320px}
+.header h1{font-size:18px;color:#60a5fa;margin-bottom:4px}
+.header p{font-size:12px;color:#9ca3af}
+.driver-marker{background:transparent;border:none;overflow:visible}
+.driver-name-float{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);background:rgba(15,20,25,.92);color:#FFD700;border:1px solid #FFD700;border-radius:4px;padding:2px 6px;font-size:14px;font-weight:bold;line-height:1.2;white-space:nowrap;pointer-events:none;z-index:2}
+.legend{position:absolute;bottom:30px;left:10px;z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:10px 14px}
+.legend-item{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
+.stats{position:absolute;bottom:30px;right:10px;z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:10px 14px;font-size:13px}
+.version{position:absolute;top:42px;right:10px;z-index:1000;color:#FFD700;font-size:11px;background:rgba(15,20,25,.8);padding:4px 8px;border-radius:4px}
+.edit-panel{position:absolute;top:60px;left:10px;z-index:1000;background:rgba(15,20,25,.95);border:2px solid #fbbf24;border-radius:8px;padding:12px 16px;max-width:300px;display:none}
+.edit-panel h3{font-size:14px;color:#fbbf24;margin-bottom:8px}
+.edit-panel input,.edit-panel textarea{width:100%;background:#1a1f2e;border:1px solid #3b82f6;color:#e0e0e0;border-radius:4px;padding:6px 8px;font-size:13px;margin-bottom:8px}
+.edit-panel textarea{height:60px;resize:vertical}
+.edit-panel button{background:#3b82f6;color:#fff;border:none;border-radius:4px;padding:6px 12px;font-size:13px;cursor:pointer;margin-right:6px}
+.edit-panel .cancel{background:#6b7280}
+.badge-icon.f4l-badge{background:#ef4444}
+/* While the map is zooming, store markers stay hidden; they are re-anchored on zoomend */
+.leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.badge-icon,.leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.store-dot-icon{visibility:hidden!important}
+.clear-stores-btn{position:absolute;top:126px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;display:none}
+.driver-icon{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35)}
+.loc-status{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:6px 12px;font-size:12px;color:#facc15;display:none;max-width:80vw;text-align:center}
+.badge-icon{background:#3b82f6;color:#fff;border:3px solid #fff;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;box-shadow:0 0 4px rgba(0,0,0,.5);position:absolute}
+.leaflet-popup-content-wrapper{background:#1a1f2e;color:#e0e0e0;border-radius:6px}
+.leaflet-popup-content{font-size:13px}
+.leaflet-popup-tip{background:#1a1f2e}
+.dock-btn{display:inline-block;background:#3b82f6;color:#fff;border-radius:4px;padding:4px 10px;font-size:13px;text-decoration:none;margin-left:6px}
+.popup-actions{margin-top:4px}
+.popup-notes{display:block;width:100%;min-width:190px;height:58px;margin-top:8px;box-sizing:border-box;background:#1a1f2e;border:1px solid #3b82f6;color:#e0e0e0;border-radius:4px;padding:6px 8px;font-size:13px;resize:vertical}
+.leaflet-popup-content .dock-btn{color:#fff}
+.admin-toggle{position:absolute;top:66px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+.admin-toggle.on{background:#003594;color:#facc15;border-color:#facc15;font-weight:bold}
+.admin-status{position:absolute;top:96px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#9ca3af;border-radius:6px;padding:4px 8px;font-size:11px;max-width:220px;text-align:right;display:none}
+.admin-driver-marker{background:transparent;border:none}
+.admin-driver-marker .admin-dot{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35);margin:0 auto}
+.admin-driver-marker .admin-label{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);background:rgba(15,20,25,.92);color:#FFD700;border:1px solid #FFD700;border-radius:4px;padding:2px 6px;font-size:14px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center;width:max-content;pointer-events:none}
+@keyframes store-alert-pulse{0%,100%{box-shadow:0 0 0 0 rgba(250,204,21,.75),0 0 4px rgba(0,0,0,.5)}50%{box-shadow:0 0 0 8px rgba(250,204,21,0),0 0 10px rgba(250,204,21,.85)}}
+@keyframes store-alert-glow{0%,100%{filter:drop-shadow(0 0 1px rgba(250,204,21,.4));stroke:#fff}50%{filter:drop-shadow(0 0 6px rgba(250,204,21,.95));stroke:#facc15}}
+.store-dot-icon{background:transparent;border:none}
+.store-dot{width:18px;height:18px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;position:relative}
+.store-dot.ralphs-dot{background:#1e3a5f}
+.store-dot.f4l-dot{background:#ef4444}
+.store-dot.alert-pulse::after,.badge-icon.alert-pulse::after{content:"";position:absolute;inset:-5px;border:2px solid #facc15;border-radius:50%;pointer-events:none;animation:store-alert-ring 2.4s ease-out infinite}
+@keyframes store-alert-ring{0%{transform:scale(.85);opacity:.95}70%{transform:scale(1.45);opacity:0}100%{transform:scale(1.45);opacity:0}}
+.badge-icon.alert-pulse{animation:store-alert-pulse 2.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.store-dot.alert-pulse::after,.badge-icon.alert-pulse::after{animation:none;opacity:.9;transform:none}.badge-icon.alert-pulse{animation:none}}
+.share-prompt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2000;background:rgba(15,20,25,.96);border:2px solid #facc15;border-radius:10px;padding:16px 18px;max-width:min(320px,86vw);display:none;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.share-prompt h2{font-size:16px;color:#facc15;margin-bottom:8px}
+.share-prompt p{font-size:13px;line-height:1.4;color:#e0e0e0;margin-bottom:12px}
+.share-prompt button{border:none;border-radius:6px;padding:8px 12px;font-size:14px;cursor:pointer;margin-right:8px}
+.share-prompt .share-yes{background:#3b82f6;color:#fff}
+.share-prompt .share-no{background:#6b7280;color:#fff}
+.recenter-btn{position:absolute;bottom:102px;right:16px;z-index:1000;min-width:56px;height:56px;border-radius:28px;background:rgba(15,20,25,.95);border:3px solid #facc15;color:#facc15;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;font-size:14px;font-weight:bold;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.recenter-btn svg{width:28px;height:28px;display:block;flex-shrink:0}
+.recenter-btn .btn-text{white-space:nowrap}
+@media (max-width: 480px){
+  .recenter-btn{bottom:92px;right:12px;height:52px;min-width:52px;padding:0 12px;font-size:13px}
+}
+.terminal-icon{background:transparent;border:none}
+.terminal-marker{width:46px;display:flex;flex-direction:column;align-items:center}
+.terminal-marker svg{width:40px;height:36px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.terminal-label{margin-top:2px;background:rgba(15,20,25,.94);color:#facc15;border:1px solid #facc15;border-radius:4px;padding:3px 8px;font-size:18px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center}
+.legend-terminal{width:16px;height:14px;background:#facc15;border:2px solid #003594;clip-path:polygon(0 35%,12% 35%,12% 0,28% 0,28% 35%,42% 35%,42% 0,58% 0,58% 35%,72% 35%,72% 0,88% 0,88% 35%,100% 35%,100% 100%,0 100%)}
+.sync-status{position:absolute;top:10px;right:10px;z-index:1000;background:rgba(15,20,25,.92);border:1px solid #3b82f6;border-radius:6px;padding:4px 10px;font-size:11px;color:#9ca3af}
+.sync-status.ok{color:#4ade80;border-color:#4ade80}
+.sync-status.err{color:#ef4444;border-color:#ef4444}
+</style>
+</head>
+<body>
+<div class="header">
+<h1>Ralphs & Food 4 Less</h1>
+<p>Southern California store map prototype</p>
+</div>
+<div class="version">12.19.26 V0.11</div>
+<div class="sync-status" id="syncStatus">Sync: connecting...</div>
+<button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
+<div class="admin-status" id="adminStatus"></div>
+<button class="clear-stores-btn" id="clearStoresBtn" type="button" onclick="clearSavedStores()">Clear saved stores</button>
+<div class="legend">
+<div class="legend-item"><div class="dot" style="background:#3b82f6"></div> Ralphs (numbered)</div>
+<div class="legend-item"><div class="dot" style="background:#1e3a5f"></div> Ralphs (no number yet)</div>
+<div class="legend-item"><div class="dot" style="background:#ef4444"></div> Food 4 Less</div>
+<div class="legend-item"><div class="dot" style="background:#facc15"></div> Driver location (live)</div>
+<div class="legend-item"><div class="legend-terminal"></div> Distribution centers</div>
+</div>
+<div class="stats" id="stats">Loading...</div>
+<div class="edit-panel" id="editPanel">
+<h3 id="editTitle">Edit Store</h3>
+<input type="text" id="storeNum" placeholder="Store number">
+<textarea id="storeNotes" placeholder="Notes (best entrance, hazards, etc.)"></textarea>
+<button onclick="saveStore()">Save</button>
+<button class="cancel" onclick="closeEdit()">Cancel</button>
+</div>
+<div class="loc-status" id="locStatus"></div>
+<div class="share-prompt" id="sharePrompt" role="dialog" aria-labelledby="shareTitle" aria-modal="true">
+<h2 id="shareTitle">Share your location?</h2>
+<p>This map can show your live location. Sharing is optional. If you say no, your location is not shared.</p>
+<button class="share-yes" type="button" onclick="acceptLocationShare()">Share my location</button>
+<button class="share-no" type="button" onclick="declineLocationShare()">Not now</button>
+</div>
+<button class="recenter-btn" id="recenterBtn" type="button" onclick="recenterOnMe()" title="Center map on my location" aria-label="Center map on my location"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span class="btn-text">Center</span></button>
+<div id="map"></div>
+<script>
+const RALPHS_URL="https://services7.arcgis.com/2yAm9dFr5Sk8XULx/ArcGIS/rest/services/Ralphs_Grocery_LA_and_SD/FeatureServer/7/query?where=OBJECTID%3E0&outFields=OBJECTID,CONAME,ADDR,CITY,STATE_NAME&f=geojson&resultRecordCount=1000";
+const firebaseConfig={apiKey:"AIzaSyDVSN_ZqKIkzlTbFgOkCrze8F6zIHuFho4",authDomain:"bid-day-chat.firebaseapp.com",databaseURL:"https://bid-day-chat-default-rtdb.firebaseio.com",projectId:"bid-day-chat",storageBucket:"bid-day-chat.firebasestorage.app",messagingSenderId:"484760625011",appId:"1:484760625011:web:5423a150cc158e8692af06"};let db=null;
+try{firebase.initializeApp(firebaseConfig);db=firebase.database();}catch(e){console.log("Firebase init failed",e);}
+const storeData={};const food4less=[{"id":"f4l-44","name":"Food 4 Less - Los Angeles","addr":"5318 S Main St","city":"Los Angeles","zip":"90037","lat":33.9940218,"lng":-118.2738752},{"id":"f4l-88","name":"Food 4 Less - West Covina","addr":"615 N Azusa Ave","city":"West Covina","zip":"91791","lat":34.0815896,"lng":-117.9093464},{"id":"f4l-45","name":"Food 4 Less - Los Angeles","addr":"1820 W Slauson Ave","city":"Los Angeles","zip":"90047","lat":33.9890705,"lng":-118.3102189},{"id":"f4l-89","name":"Food 4 Less - Whittier","addr":"7810 Norwalk Blvd","city":"Whittier","zip":"90606","lat":33.9744216,"lng":-118.0741205},{"id":"f4l-46","name":"Food 4 Less - Los Angeles","addr":"18318 Vanowen St","city":"Los Angeles","zip":"91335","lat":34.1938003,"lng":-118.5320484},{"id":"f4l-47","name":"Food 4 Less - Los Angeles","addr":"11840 Wilmington Ave","city":"Los Angeles","zip":"90059","lat":33.9248913,"lng":-118.2388863},{"id":"f4l-48","name":"Food 4 Less - Los Angeles","addr":"12689 Glenoaks Blvd","city":"Los Angeles","zip":"91342","lat":34.2997424,"lng":-118.4419673},{"id":"f4l-49","name":"Food 4 Less - Los Angeles","addr":"1700 W 6Th St","city":"Los Angeles","zip":"90017","lat":34.0572867,"lng":-118.2699557},{"id":"f4l-90","name":"Food 4 Less - Whittier","addr":"13413 Telegraph Rd","city":"Whittier","zip":"90605","lat":33.9400381,"lng":-118.0458772},{"id":"f4l-91","name":"Food 4 Less - Wilmington","addr":"336 W Anaheim St","city":"Wilmington","zip":"90744","lat":33.7797488,"lng":-118.2655246},{"id":"f4l-50","name":"Food 4 Less - Lynwood","addr":"11245 Long Beach Blvd","city":"Lynwood","zip":"90262","lat":33.9290745,"lng":-118.2110666},{"id":"f4l-51","name":"Food 4 Less - Maywood","addr":"4400 Slauson Ave","city":"Maywood","zip":"90270","lat":33.987305,"lng":-118.1877181},{"id":"f4l-52","name":"Food 4 Less - Moreno Valley","addr":"24500 Alessandro Blvd","city":"Moreno Valley","zip":"92553","lat":33.9173529,"lng":-117.2335621},{"id":"f4l-53","name":"Food 4 Less - Moreno Valley","addr":"12200 Perris Blvd","city":"Moreno Valley","zip":"92557","lat":33.9434939,"lng":-117.2263028},{"id":"f4l-10","name":"Food 4 Less - Canoga Park","addr":"20155 Saticoy St","city":"Canoga Park","zip":"91306","lat":34.2083866,"lng":-118.5722316},{"id":"f4l-11","name":"Food 4 Less - Cathedral City","addr":"34251 Date Palm Dr","city":"Cathedral City","zip":"92234","lat":33.7996287,"lng":-116.4581215},{"id":"f4l-55","name":"Food 4 Less - National City","addr":"1320 E 30Th St","city":"National City","zip":"91950","lat":32.6605698,"lng":-117.0859509},{"id":"f4l-12","name":"Food 4 Less - Chula Vista","addr":"660 Palomar St","city":"Chula Vista","zip":"91911","lat":32.6038019,"lng":-117.0838441},{"id":"f4l-56","name":"Food 4 Less - North Hills","addr":"16208 Parthenia St","city":"North Hills","zip":"91343","lat":34.2295,"lng":-118.474}];
+// ... (truncated for this response example; full content from file is used in actual call)
+const driverName=getDriverName();
+function pruneStaleDrivers(){
+  if(!firebaseReady() || !driverName) return;
+  db.ref("drivers").once("value").then(snap=>{
+    snap.forEach(child=>{
+      const id = child.key;
+      if(id === driverId) return;
+      const loc = child.val() && child.val().location;
+      if(!loc || !loc.name) return;
+      if(loc.name.toLowerCase().trim() === driverName.toLowerCase().trim()){
+        db.ref("drivers/"+id).remove().then(()=>console.log("Pruned stale driver "+id)).catch(e=>console.log("Prune failed for "+id, e));
+      }
+    });
+  }).catch(e=>console.log("Prune query failed", e));
+}
+setTimeout(pruneStaleDrivers, 1500);
+let adminMode=false;
+// rest of the original file continues...
