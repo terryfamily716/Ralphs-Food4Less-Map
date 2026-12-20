@@ -46,6 +46,8 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .admin-toggle{position:absolute;top:66px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
 .admin-toggle.on{background:#003594;color:#facc15;border-color:#facc15;font-weight:bold}
 .admin-status{position:absolute;top:96px;right:10px;z-index:1000;background:#39ff14;color:#000;border-radius:6px;padding:4px 8px;font-size:11px;max-width:220px;text-align:right;display:none}
+@keyframes admin-status-new-driver{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(57,255,20,.9),0 0 6px rgba(57,255,20,.8)}50%{transform:scale(1.15);box-shadow:0 0 0 10px rgba(57,255,20,0),0 0 18px 6px rgba(57,255,20,.95)}}
+.admin-status.admin-status-pulse{animation:admin-status-new-driver .7s ease-in-out infinite;transform-origin:right center;cursor:pointer}
 .admin-driver-marker{background:transparent;border:none}
 .admin-driver-marker .admin-dot{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35);margin:0 auto}
 .admin-driver-marker .admin-label{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);background:rgba(15,20,25,.92);color:#FFD700;border:1px solid #FFD700;border-radius:4px;padding:2px 6px;font-size:14px;font-weight:bold;line-height:1.2;white-space:nowrap;text-align:center;width:max-content;pointer-events:none}
@@ -627,6 +629,38 @@ function updateAdminStatusText(){
  if(publishError)msg+=" | Your location not shared: "+publishError;
  setAdminStatus(msg);
 }
+// Pulse the admin status box when a new driver (other than Larry Terry) joins the drivers feed.
+let adminKnownDriverIds=null,adminStatusPulseTimer=null;
+const ADMIN_STATUS_PULSE_MS=6000;
+function normalizeDriverName(n){return String(n||"").toLowerCase().replace(/\s+/g," ").trim();}
+function isLarryTerryDriver(id,d){
+ if(normalizeDriverName(d&&d.name)===normalizeDriverName("Larry Terry"))return true;
+ if(id===driverId&&normalizeDriverName(driverName)===normalizeDriverName("Larry Terry"))return true;
+ return false;
+}
+function stopAdminStatusPulse(){
+ if(adminStatusPulseTimer){clearTimeout(adminStatusPulseTimer);adminStatusPulseTimer=null;}
+ const el=document.getElementById("adminStatus");
+ if(el)el.classList.remove("admin-status-pulse");
+}
+function pulseAdminStatus(){
+ const el=document.getElementById("adminStatus");
+ if(!adminMode||!el)return;
+ el.classList.remove("admin-status-pulse");
+ void el.offsetWidth;
+ el.classList.add("admin-status-pulse");
+ if(adminStatusPulseTimer)clearTimeout(adminStatusPulseTimer);
+ adminStatusPulseTimer=setTimeout(stopAdminStatusPulse,ADMIN_STATUS_PULSE_MS);
+}
+function checkForNewAdminDrivers(){
+ const ids=Object.keys(adminDrivers);
+ if(adminKnownDriverIds===null){adminKnownDriverIds={};ids.forEach(id=>{adminKnownDriverIds[id]=true;});return;}
+ let arrived=false;
+ ids.forEach(id=>{if(!adminKnownDriverIds[id]&&!isLarryTerryDriver(id,adminDrivers[id]))arrived=true;});
+ adminKnownDriverIds={};ids.forEach(id=>{adminKnownDriverIds[id]=true;});
+ if(arrived)pulseAdminStatus();
+}
+document.getElementById("adminStatus").addEventListener("click",stopAdminStatusPulse);
 function startAdminFeed(){
  if(!firebaseReady()){adminReadError="Firebase not available";renderAdminDrivers();return;}
  if(adminRef)return;
@@ -635,6 +669,7 @@ function startAdminFeed(){
   adminReadError="";
   Object.keys(adminDrivers).forEach(k=>delete adminDrivers[k]);
   snap.forEach(c=>{const v=c.val();if(v&&v.location)adminDrivers[c.key]=v.location;});
+  checkForNewAdminDrivers();
   renderAdminDrivers();
  },err=>{
   adminReadError=(err&&err.message)||String(err);
@@ -644,6 +679,8 @@ function startAdminFeed(){
 }
 function stopAdminFeed(){
  if(adminRef){adminRef.off();adminRef=null;}
+ adminKnownDriverIds=null;
+ stopAdminStatusPulse();
  Object.keys(adminMarkers).forEach(id=>{map.removeLayer(adminMarkers[id]);delete adminMarkers[id];});
  setAdminStatus("");
 }
