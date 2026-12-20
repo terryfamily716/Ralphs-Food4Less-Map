@@ -9,6 +9,7 @@
 <script src="leaflet-rotate.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
@@ -43,7 +44,7 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .popup-actions{margin-top:4px}
 .popup-notes{display:block;width:100%;min-width:190px;height:58px;margin-top:8px;box-sizing:border-box;background:#1a1f2e;border:1px solid #3b82f6;color:#e0e0e0;border-radius:4px;padding:6px 8px;font-size:13px;resize:vertical}
 .leaflet-popup-content .dock-btn{color:#fff}
-.admin-toggle{position:absolute;top:66px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+.admin-toggle{display:none;position:absolute;top:66px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#e0e0e0;border:1px solid #9ca3af;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
 .admin-toggle.on{background:#003594;color:#facc15;border-color:#facc15;font-weight:bold}
 .admin-status{position:absolute;top:96px;right:10px;z-index:1000;background:#39ff14;color:#000;border-radius:6px;padding:4px 8px;font-size:11px;max-width:220px;text-align:right;display:none}
 @keyframes admin-status-new-driver{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(57,255,20,.9),0 0 6px rgba(57,255,20,.8)}50%{transform:scale(1.15);box-shadow:0 0 0 10px rgba(57,255,20,0),0 0 18px 6px rgba(57,255,20,.95)}}
@@ -96,7 +97,7 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 </div>
 <div class="version">12.19.26 V0.11</div>
 <div class="sync-status" id="syncStatus">Sync: connecting...</div>
-<button class="admin-toggle" id="adminToggle" type="button" onclick="toggleAdmin()">Admin view: Off</button>
+<button class="admin-toggle" id="adminToggle" type="button" style="display:none" onclick="toggleAdmin()">Admin view: Off</button>
 <div class="admin-status" id="adminStatus"></div>
 <button class="clear-stores-btn" id="clearStoresBtn" type="button" onclick="clearSavedStores()">Clear saved stores</button>
 <div class="legend">
@@ -438,8 +439,33 @@ function pruneStaleDrivers(){
 }
 setTimeout(pruneStaleDrivers, 1500); // after Firebase settles
 let adminMode=false;
-if(pageParams.has("admin")){adminMode=pageParams.get("admin")!=="0";}
-else{try{adminMode=localStorage.getItem(ADMIN_KEY)==="1";}catch(e){}}
+// Admin view is only for Larry Terry. Identity comes from the Teamsters Live Firebase Auth
+// sign-in, which is shared on the same terryfamily716.github.io origin. Larry's profile id:
+const LARRY_ADMIN_UID="9Z4FrTgwYfWYfP4s6a6Og6ttcvp2";
+let isLarryAdmin=false;
+let requestedAdmin=false;
+if(pageParams.has("admin")){requestedAdmin=pageParams.get("admin")!=="0";}
+else{try{requestedAdmin=localStorage.getItem(ADMIN_KEY)==="1";}catch(e){}}
+function applyAdminAccess(allowed){
+ isLarryAdmin=!!allowed;
+ const btn=document.getElementById("adminToggle");
+ if(btn)btn.style.display=isLarryAdmin?"inline-block":"none";
+ adminMode=isLarryAdmin?requestedAdmin:false;
+ applyAdminMode();
+}
+function watchAdminAccess(){
+ try{
+  if(!firebaseReady()||typeof firebase.auth!=="function"){applyAdminAccess(false);return;}
+  firebase.auth().onAuthStateChanged(user=>{
+   if(!user||user.uid!==LARRY_ADMIN_UID){applyAdminAccess(false);return;}
+   db.ref("profiles/"+user.uid).once("value").then(snap=>{
+    const p=snap.val()||{};
+    const full=((p.firstName||"")+" "+(p.lastName||"")).trim().toLowerCase();
+    applyAdminAccess(p.isAdmin===true&&full==="larry terry");
+   }).catch(()=>applyAdminAccess(false));
+  },()=>applyAdminAccess(false));
+ }catch(e){console.log("Admin access check failed",e);applyAdminAccess(false);}
+}
 let lastPos=null,lastPublish=0,publishError="";
 const adminDrivers={},adminMarkers={};
 let adminRef=null;
@@ -716,11 +742,13 @@ function clearSavedStores(){
  });
 }
 function toggleAdmin(){
+ if(!isLarryAdmin)return;
  adminMode=!adminMode;
  try{localStorage.setItem(ADMIN_KEY,adminMode?"1":"0");}catch(e){}
  applyAdminMode();
 }
 applyAdminMode();
+watchAdminAccess();
 const SHARE_KEY="ralphs-food4less-location-opt-in";
 function locationOptedIn(){
  try{return localStorage.getItem(SHARE_KEY)==="1";}catch(e){return false;}
