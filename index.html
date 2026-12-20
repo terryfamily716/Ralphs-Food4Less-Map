@@ -479,7 +479,11 @@ function publishLocation(){
  const now=Date.now();
  if(now-lastPublish<3000)return;
  lastPublish=now;
- db.ref("drivers/"+driverId+"/location").set({lat:lastPos.lat,lng:lastPos.lng,accuracy:lastPos.acc,timestamp:now,name:driverName}).then(()=>{
+ const loc={lat:lastPos.lat,lng:lastPos.lng,accuracy:lastPos.acc,timestamp:now,name:driverName};
+ // Share this device's heading (degrees clockwise from true north) so other viewers can point its triangle.
+ // Left out when the device reports no heading.
+ if(ownReportedHeading!=null)loc.heading=ownReportedHeading;
+ db.ref("drivers/"+driverId+"/location").set(loc).then(()=>{
   publishError="";
   if(adminMode)updateAdminStatusText();
  }).catch(err=>{
@@ -579,6 +583,21 @@ function firstName(name){
 function ownMarkerIsLarryTriangle(){
  return normalizeDriverName(driverName)===normalizeDriverName("Larry Terry");
 }
+// Any other driver is a yellow triangle only while a heading is known for them; otherwise a yellow circle.
+// This device's own reported heading (GeolocationCoordinates.heading), or null when unavailable.
+let ownReportedHeading=null;
+function validHeading(h){return typeof h==="number"&&isFinite(h)&&h>=0;}
+// Heading to draw for this device's own marker: a number (triangle) or null (circle).
+// Larry's own marker is always a triangle (north when no heading).
+function ownMarkerHeading(){
+ if(ownMarkerIsLarryTriangle())return larryHeading;
+ return ownReportedHeading;
+}
+// Heading to draw for a marker in admin view.
+function adminMarkerHeading(id,d){
+ if(id===driverId)return ownMarkerHeading();
+ return validHeading(d&&d.heading)?normalizeHeading(d.heading):null;
+}
 const LARRY_TRIANGLE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,1.5 22.5,21.5 1.5,21.5" fill="#facc15" stroke="#003594" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 // Heading in degrees clockwise from true north, from GeolocationCoordinates.heading. 0 (north) when unavailable.
 let larryHeading=0;
@@ -589,21 +608,27 @@ function readDeviceHeading(pos){
 }
 // The marker pane is in leaflet-rotate's norotate pane, so markers do not turn with the map.
 // Add the map bearing so the triangle points along his heading relative to the (possibly heading-up) map.
-function larryTriangleScreenAngle(){
+function triangleScreenAngle(heading){
  const b=(typeof map.getBearing==="function"&&isFinite(map.getBearing()))?map.getBearing():0;
- return normalizeHeading(larryHeading+b);
+ return normalizeHeading(heading+b);
 }
+function larryTriangleScreenAngle(){return triangleScreenAngle(larryHeading);}
+// Each triangle carries its own driver's heading in data-heading.
 function applyLarryTriangleRotation(){
- const angle=larryTriangleScreenAngle();
- document.querySelectorAll(".driver-heading-triangle").forEach(el=>{el.style.transform="rotate("+angle+"deg)";el.setAttribute("data-heading",String(larryHeading));});
+ document.querySelectorAll(".driver-heading-triangle").forEach(el=>{
+  const h=parseFloat(el.getAttribute("data-heading"));
+  el.style.transform="rotate("+triangleScreenAngle(isFinite(h)?h:0)+"deg)";
+ });
 }
 map.on("rotate",applyLarryTriangleRotation);
-function larryTriangleHtml(){
- return '<div class="driver-heading-triangle" style="transform:rotate('+larryTriangleScreenAngle()+'deg)">'+LARRY_TRIANGLE_SVG+'</div>';
+function headingTriangleHtml(heading){
+ const h=validHeading(heading)?normalizeHeading(heading):0;
+ return '<div class="driver-heading-triangle" data-heading="'+h+'" style="transform:rotate('+triangleScreenAngle(h)+'deg)">'+LARRY_TRIANGLE_SVG+'</div>';
 }
+function larryTriangleHtml(){return headingTriangleHtml(larryHeading);}
 function driverDotIcon(){
  const label=locationOptedIn()?firstName(driverName):"";
- const html=(label?'<div class="driver-name-float">'+esc(label)+"</div>":"")+(ownMarkerIsLarryTriangle()?larryTriangleHtml():'<div class="driver-icon"></div>');
+ const html=(label?'<div class="driver-name-float">'+esc(label)+"</div>":"")+(function(){const h=ownMarkerHeading();return h!=null?headingTriangleHtml(h):'<div class="driver-icon"></div>';})();
  return L.divIcon({className:"driver-marker",html:html,iconSize:[20,20],iconAnchor:[10,10]});
 }
 function showDriver(pos){
@@ -611,13 +636,19 @@ function showDriver(pos){
  updateHeading(pos,lat,lng);
  // Real geolocation fixes carry a heading property (null when unknown -> point north).
  // Synthetic calls (e.g. leaving admin view) have no heading property and keep the last known heading.
- if(ownMarkerIsLarryTriangle()&&pos.coords&&("heading" in pos.coords))larryHeading=readDeviceHeading(pos);
+ if(pos.coords&&("heading" in pos.coords)){
+  ownReportedHeading=validHeading(pos.coords.heading)?normalizeHeading(pos.coords.heading):null;
+  if(ownMarkerIsLarryTriangle())larryHeading=readDeviceHeading(pos);
+ }
  lastPos={lat:lat,lng:lng,acc:acc,time:Date.now()};
  const ll=[lat,lng];
  if(!adminMode){
+  const ownTri=ownMarkerHeading()!=null;
+  if(driverMarker&&!!driverMarker.headingTriangle!==ownTri){driverMarker.setIcon(driverDotIcon());driverMarker.headingTriangle=ownTri;}
   if(!driverMarker){
    const icon=driverDotIcon();
    driverMarker=L.marker(ll,{icon:icon,zIndexOffset:1000}).addTo(map);
+   driverMarker.headingTriangle=ownTri;
    driverAccuracy=L.circle(ll,{radius:acc,color:"#facc15",weight:1,fillColor:"#facc15",fillOpacity:.12}).addTo(map);
   }else{
    driverMarker.setLatLng(ll);
@@ -625,7 +656,12 @@ function showDriver(pos){
    driverAccuracy.setRadius(acc);
   }
   driverMarker.bindPopup("<b>Driver: "+esc(driverName)+"</b><br>"+lat.toFixed(5)+", "+lng.toFixed(5)+"<br>Accuracy about "+Math.round(acc)+" m");
-  if(ownMarkerIsLarryTriangle())applyLarryTriangleRotation();
+  if(ownTri){
+   const oe=driverMarker.getElement&&driverMarker.getElement();
+   const ot=oe&&oe.querySelector(".driver-heading-triangle");
+   if(ot)ot.setAttribute("data-heading",String(normalizeHeading(ownMarkerHeading())));
+   applyLarryTriangleRotation();
+  }
  }
  if(!centeredOnDriver){map.setView(ll,13);centeredOnDriver=true;followDriver=true;applyHeadingUp();map.setView(ll,13,{animate:false});}
  else if(followDriver){
@@ -647,27 +683,29 @@ function startDriverLocation(){
   else setLocStatus("Could not get location.");
  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
-function adminIcon(name,ownLarry){
+function adminIcon(name,heading){
  const label=firstName(name);
- const dot=ownLarry?larryTriangleHtml():'<div class="admin-dot"></div>';
+ const dot=heading!=null?headingTriangleHtml(heading):'<div class="admin-dot"></div>';
  return L.divIcon({className:"admin-driver-marker",html:dot+(label?'<div class="admin-label">'+esc(label)+"</div>":""),iconSize:[20,20],iconAnchor:[10,10]});
 }
 function ago(ts){if(!ts)return"";const s=Math.max(0,Math.round((Date.now()-ts)/1000));return s<60?s+" s ago":Math.round(s/60)+" min ago";}
 function upsertAdminMarker(id,d){
  const ll=[d.lat,d.lng];
  const popup="<b>"+esc(d.name)+"</b>"+(id===driverId?" (you)":"")+"<br>"+d.lat.toFixed(5)+", "+d.lng.toFixed(5)+"<br>Accuracy about "+Math.round(d.accuracy||0)+" m"+(d.timestamp?"<br>Updated "+esc(ago(d.timestamp)):"");
- // In admin view Larry's own position is drawn as an admin marker; use his triangle there too. Other drivers stay circles.
- const ownLarry=id===driverId&&ownMarkerIsLarryTriangle();
+ // Triangle when this driver has a heading (Larry's own marker: always). Each triangle points along its own driver's heading.
+ const mh=adminMarkerHeading(id,d);
+ const tri=mh!=null;
  if(adminMarkers[id]){
-  if(adminMarkers[id].labelName!==d.name||!!adminMarkers[id].ownLarry!==ownLarry){adminMarkers[id].setIcon(adminIcon(d.name,ownLarry));adminMarkers[id].labelName=d.name;adminMarkers[id].ownLarry=ownLarry;}
+  if(adminMarkers[id].labelName!==d.name||!!adminMarkers[id].headingTriangle!==tri){adminMarkers[id].setIcon(adminIcon(d.name,mh));adminMarkers[id].labelName=d.name;adminMarkers[id].headingTriangle=tri;}
+  else if(tri){const t=adminMarkers[id].getElement&&adminMarkers[id].getElement();const el=t&&t.querySelector(".driver-heading-triangle");if(el)el.setAttribute("data-heading",String(normalizeHeading(mh)));}
   adminMarkers[id].setLatLng(ll);
  }else{
-  adminMarkers[id]=L.marker(ll,{icon:adminIcon(d.name,ownLarry),zIndexOffset:1000}).addTo(map);
+  adminMarkers[id]=L.marker(ll,{icon:adminIcon(d.name,mh),zIndexOffset:1000}).addTo(map);
   adminMarkers[id].labelName=d.name;
-  adminMarkers[id].ownLarry=ownLarry;
+  adminMarkers[id].headingTriangle=tri;
  }
  adminMarkers[id].bindPopup(popup);
- if(ownLarry)applyLarryTriangleRotation();
+ if(tri)applyLarryTriangleRotation();
 }
 function renderAdminDrivers(){
  if(!adminMode)return;
@@ -676,7 +714,7 @@ function renderAdminDrivers(){
   const d=adminDrivers[id];
   if(!d||typeof d.lat!=="number"||typeof d.lng!=="number")return;
   seen[id]=true;
-  upsertAdminMarker(id,{lat:d.lat,lng:d.lng,accuracy:d.accuracy,timestamp:d.timestamp,name:d.name||id});
+  upsertAdminMarker(id,{lat:d.lat,lng:d.lng,accuracy:d.accuracy,timestamp:d.timestamp,name:d.name||id,heading:d.heading});
  });
  // Own driver not yet in the database snapshot: show the local position so it is not missing.
  if(!seen[driverId]&&lastPos){
