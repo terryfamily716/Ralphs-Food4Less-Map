@@ -35,6 +35,9 @@ body{font-family:Arial,sans-serif;background:#0f1419;color:#e0e0e0}
 .leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.badge-icon,.leaflet-container.store-zooming .leaflet-marker-pane .leaflet-marker-icon.store-dot-icon{visibility:hidden!important}
 .clear-stores-btn{position:absolute;top:126px;right:10px;z-index:1000;background:rgba(15,20,25,.9);color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;display:none}
 .driver-icon{background:#facc15;border:3px solid #003594;border-radius:50%;width:20px;height:20px;box-shadow:0 0 0 6px rgba(250,204,21,.35)}
+/* Larry Terry's own marker: yellow triangle that points in the direction he is heading */
+.driver-heading-triangle{position:absolute;left:-2px;top:-2px;width:24px;height:24px;transform-origin:50% 50%;filter:drop-shadow(0 0 4px rgba(250,204,21,.6));pointer-events:none}
+.driver-heading-triangle svg{display:block;width:24px;height:24px}
 .loc-status{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);z-index:1000;background:rgba(15,20,25,.92);border-radius:8px;padding:6px 12px;font-size:12px;color:#facc15;display:none;max-width:80vw;text-align:center}
 .badge-icon{background:#3b82f6;color:#fff;border:3px solid #fff;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold;box-shadow:0 0 4px rgba(0,0,0,.5);position:absolute}
 .leaflet-popup-content-wrapper{background:#1a1f2e;color:#e0e0e0;border-radius:6px}
@@ -571,14 +574,44 @@ function firstName(name){
  const t=String(name||"").trim();
  return t?t.split(/\s+/)[0]:"";
 }
+// Larry Terry's own marker is a yellow triangle that rotates with his heading.
+// Only this device's own marker counts: the current driver's name must be "Larry Terry".
+function ownMarkerIsLarryTriangle(){
+ return normalizeDriverName(driverName)===normalizeDriverName("Larry Terry");
+}
+const LARRY_TRIANGLE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,1.5 22.5,21.5 1.5,21.5" fill="#facc15" stroke="#003594" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+// Heading in degrees clockwise from true north, from GeolocationCoordinates.heading. 0 (north) when unavailable.
+let larryHeading=0;
+function readDeviceHeading(pos){
+ const h=pos&&pos.coords?pos.coords.heading:null;
+ if(typeof h!=="number"||!isFinite(h)||h<0)return 0;
+ return normalizeHeading(h);
+}
+// The marker pane is in leaflet-rotate's norotate pane, so markers do not turn with the map.
+// Add the map bearing so the triangle points along his heading relative to the (possibly heading-up) map.
+function larryTriangleScreenAngle(){
+ const b=(typeof map.getBearing==="function"&&isFinite(map.getBearing()))?map.getBearing():0;
+ return normalizeHeading(larryHeading+b);
+}
+function applyLarryTriangleRotation(){
+ const angle=larryTriangleScreenAngle();
+ document.querySelectorAll(".driver-heading-triangle").forEach(el=>{el.style.transform="rotate("+angle+"deg)";el.setAttribute("data-heading",String(larryHeading));});
+}
+map.on("rotate",applyLarryTriangleRotation);
+function larryTriangleHtml(){
+ return '<div class="driver-heading-triangle" style="transform:rotate('+larryTriangleScreenAngle()+'deg)">'+LARRY_TRIANGLE_SVG+'</div>';
+}
 function driverDotIcon(){
  const label=locationOptedIn()?firstName(driverName):"";
- const html=(label?'<div class="driver-name-float">'+esc(label)+"</div>":"")+'<div class="driver-icon"></div>';
+ const html=(label?'<div class="driver-name-float">'+esc(label)+"</div>":"")+(ownMarkerIsLarryTriangle()?larryTriangleHtml():'<div class="driver-icon"></div>');
  return L.divIcon({className:"driver-marker",html:html,iconSize:[20,20],iconAnchor:[10,10]});
 }
 function showDriver(pos){
  const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=pos.coords.accuracy||0;
  updateHeading(pos,lat,lng);
+ // Real geolocation fixes carry a heading property (null when unknown -> point north).
+ // Synthetic calls (e.g. leaving admin view) have no heading property and keep the last known heading.
+ if(ownMarkerIsLarryTriangle()&&pos.coords&&("heading" in pos.coords))larryHeading=readDeviceHeading(pos);
  lastPos={lat:lat,lng:lng,acc:acc,time:Date.now()};
  const ll=[lat,lng];
  if(!adminMode){
@@ -592,6 +625,7 @@ function showDriver(pos){
    driverAccuracy.setRadius(acc);
   }
   driverMarker.bindPopup("<b>Driver: "+esc(driverName)+"</b><br>"+lat.toFixed(5)+", "+lng.toFixed(5)+"<br>Accuracy about "+Math.round(acc)+" m");
+  if(ownMarkerIsLarryTriangle())applyLarryTriangleRotation();
  }
  if(!centeredOnDriver){map.setView(ll,13);centeredOnDriver=true;followDriver=true;applyHeadingUp();map.setView(ll,13,{animate:false});}
  else if(followDriver){
@@ -613,22 +647,27 @@ function startDriverLocation(){
   else setLocStatus("Could not get location.");
  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
-function adminIcon(name){
+function adminIcon(name,ownLarry){
  const label=firstName(name);
- return L.divIcon({className:"admin-driver-marker",html:'<div class="admin-dot"></div>'+(label?'<div class="admin-label">'+esc(label)+"</div>":""),iconSize:[20,20],iconAnchor:[10,10]});
+ const dot=ownLarry?larryTriangleHtml():'<div class="admin-dot"></div>';
+ return L.divIcon({className:"admin-driver-marker",html:dot+(label?'<div class="admin-label">'+esc(label)+"</div>":""),iconSize:[20,20],iconAnchor:[10,10]});
 }
 function ago(ts){if(!ts)return"";const s=Math.max(0,Math.round((Date.now()-ts)/1000));return s<60?s+" s ago":Math.round(s/60)+" min ago";}
 function upsertAdminMarker(id,d){
  const ll=[d.lat,d.lng];
  const popup="<b>"+esc(d.name)+"</b>"+(id===driverId?" (you)":"")+"<br>"+d.lat.toFixed(5)+", "+d.lng.toFixed(5)+"<br>Accuracy about "+Math.round(d.accuracy||0)+" m"+(d.timestamp?"<br>Updated "+esc(ago(d.timestamp)):"");
+ // In admin view Larry's own position is drawn as an admin marker; use his triangle there too. Other drivers stay circles.
+ const ownLarry=id===driverId&&ownMarkerIsLarryTriangle();
  if(adminMarkers[id]){
-  if(adminMarkers[id].labelName!==d.name){adminMarkers[id].setIcon(adminIcon(d.name));adminMarkers[id].labelName=d.name;}
+  if(adminMarkers[id].labelName!==d.name||!!adminMarkers[id].ownLarry!==ownLarry){adminMarkers[id].setIcon(adminIcon(d.name,ownLarry));adminMarkers[id].labelName=d.name;adminMarkers[id].ownLarry=ownLarry;}
   adminMarkers[id].setLatLng(ll);
  }else{
-  adminMarkers[id]=L.marker(ll,{icon:adminIcon(d.name),zIndexOffset:1000}).addTo(map);
+  adminMarkers[id]=L.marker(ll,{icon:adminIcon(d.name,ownLarry),zIndexOffset:1000}).addTo(map);
   adminMarkers[id].labelName=d.name;
+  adminMarkers[id].ownLarry=ownLarry;
  }
  adminMarkers[id].bindPopup(popup);
+ if(ownLarry)applyLarryTriangleRotation();
 }
 function renderAdminDrivers(){
  if(!adminMode)return;
