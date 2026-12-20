@@ -629,36 +629,31 @@ function updateAdminStatusText(){
  if(publishError)msg+=" | Your location not shared: "+publishError;
  setAdminStatus(msg);
 }
-// Pulse the admin status box when a new driver (other than Larry Terry) joins the drivers feed.
-let adminKnownDriverIds=null,adminStatusPulseTimer=null;
-const ADMIN_STATUS_PULSE_MS=6000;
+// Pulse the admin status box continuously while any driver other than Larry Terry is in the drivers feed.
+let adminKnownDriverIds=null,adminStatusPulseDismissed=false;
 function normalizeDriverName(n){return String(n||"").toLowerCase().replace(/\s+/g," ").trim();}
 function isLarryTerryDriver(id,d){
  if(normalizeDriverName(d&&d.name)===normalizeDriverName("Larry Terry"))return true;
  if(id===driverId&&normalizeDriverName(driverName)===normalizeDriverName("Larry Terry"))return true;
  return false;
 }
-function stopAdminStatusPulse(){
- if(adminStatusPulseTimer){clearTimeout(adminStatusPulseTimer);adminStatusPulseTimer=null;}
+function setAdminStatusPulse(on){
  const el=document.getElementById("adminStatus");
- if(el)el.classList.remove("admin-status-pulse");
+ if(el)el.classList.toggle("admin-status-pulse",!!on&&adminMode);
 }
-function pulseAdminStatus(){
- const el=document.getElementById("adminStatus");
- if(!adminMode||!el)return;
- el.classList.remove("admin-status-pulse");
- void el.offsetWidth;
- el.classList.add("admin-status-pulse");
- if(adminStatusPulseTimer)clearTimeout(adminStatusPulseTimer);
- adminStatusPulseTimer=setTimeout(stopAdminStatusPulse,ADMIN_STATUS_PULSE_MS);
+function stopAdminStatusPulse(){
+ adminStatusPulseDismissed=true;
+ setAdminStatusPulse(false);
 }
 function checkForNewAdminDrivers(){
  const ids=Object.keys(adminDrivers);
- if(adminKnownDriverIds===null){adminKnownDriverIds={};ids.forEach(id=>{adminKnownDriverIds[id]=true;});return;}
+ const others=ids.filter(id=>{const d=adminDrivers[id];return d&&typeof d.lat==="number"&&typeof d.lng==="number"&&!isLarryTerryDriver(id,d);});
  let arrived=false;
- ids.forEach(id=>{if(!adminKnownDriverIds[id]&&!isLarryTerryDriver(id,adminDrivers[id]))arrived=true;});
+ if(adminKnownDriverIds!==null)others.forEach(id=>{if(!adminKnownDriverIds[id])arrived=true;});
  adminKnownDriverIds={};ids.forEach(id=>{adminKnownDriverIds[id]=true;});
- if(arrived)pulseAdminStatus();
+ if(!others.length){adminStatusPulseDismissed=false;setAdminStatusPulse(false);return;}
+ if(arrived)adminStatusPulseDismissed=false;
+ setAdminStatusPulse(!adminStatusPulseDismissed);
 }
 document.getElementById("adminStatus").addEventListener("click",stopAdminStatusPulse);
 function startAdminFeed(){
@@ -680,7 +675,8 @@ function startAdminFeed(){
 function stopAdminFeed(){
  if(adminRef){adminRef.off();adminRef=null;}
  adminKnownDriverIds=null;
- stopAdminStatusPulse();
+ adminStatusPulseDismissed=false;
+ setAdminStatusPulse(false);
  Object.keys(adminMarkers).forEach(id=>{map.removeLayer(adminMarkers[id]);delete adminMarkers[id];});
  setAdminStatus("");
 }
